@@ -598,6 +598,7 @@ class EnkiHttpClient:
             "heating_controller",
             f"{WIRED_PATH_PREFIXES['heating_controller']}/nodes/{node_id}/policies",
             home_id=home_id,
+            params={"homeId": home_id},
             json=payload,
         )
 
