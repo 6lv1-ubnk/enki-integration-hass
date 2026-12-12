@@ -161,6 +161,16 @@ async def test_set_thermostat_policy_updates_the_cache() -> None:
 
 
 @pytest.mark.asyncio
+async def test_set_thermostat_policy_forgets_the_cached_override() -> None:
+    """MANUAL drops the active override, and the response does not say so."""
+    api, http = _api("MANUAL")
+    api._thermostat_override_cache["node-1"] = (0.0, {"id": "o-1", "value": 16.5})
+
+    assert await api.async_set_thermostat_policy("home-1", "node-1", "MANUAL") is True
+    assert "node-1" not in api._thermostat_override_cache
+
+
+@pytest.mark.asyncio
 async def test_get_thermostat_override_parses_the_current_entry() -> None:
     api, http = _api("MANUAL")
     http.get_override_info.return_value = {
