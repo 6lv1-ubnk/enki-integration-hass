@@ -100,8 +100,11 @@ async def test_the_preset_reaches_home_assistant_before_the_policy_write_returns
 
     await entity.async_set_preset_mode("frost")
 
-    assert seen_during_call == [1], "Home Assistant was told only after the command returned"
+    assert seen_during_call == [2], (
+        "policy and setpoint must reach Home Assistant before the command returns"
+    )
     assert device.reported.heating_policy == "FROST_PROTECTION"
+    assert device.reported.thermostat_target_temperature == 7.0
 
 
 @pytest.mark.asyncio
@@ -121,4 +124,5 @@ async def test_a_refused_policy_write_puts_the_previous_preset_back() -> None:
         await entity.async_set_preset_mode("frost")
 
     assert device.reported.heating_policy == "MANUAL"
-    assert len(refreshes) == 2, "the rollback must re-render the card"
+    assert device.reported.thermostat_target_temperature == 19.0
+    assert len(refreshes) == 3, "the rollback must re-render both the policy and the setpoint"
