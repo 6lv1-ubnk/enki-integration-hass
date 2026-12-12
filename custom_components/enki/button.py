@@ -64,10 +64,17 @@ async def async_setup_entry(
             shutter_entities.append(EnkiShutterPresetButton(coordinator, device, preset))
         if device.profile.is_impulse_relay:
             impulse_entities.append(EnkiImpulseRelayButton(coordinator, device))
+    override_entities = [
+        EnkiCancelOverrideButton(coordinator, device)
+        for device in coordinator.data or []
+        if device.profile.supports_thermostat
+    ]
     if shutter_entities:
         async_add_entities(shutter_entities)
     if impulse_entities:
         async_add_entities(impulse_entities)
+    if override_entities:
+        async_add_entities(override_entities)
 
 
 class EnkiScenarioButton(CoordinatorEntity[EnkiCoordinator], ButtonEntity):
@@ -161,3 +168,34 @@ class EnkiImpulseRelayButton(EnkiEntity, ButtonEntity):
             self._device.home_id,
             self._device.node_id,
         )
+
+
+class EnkiCancelOverrideButton(EnkiEntity, ButtonEntity):
+    """Cancels the active thermostat setpoint override."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "cancel_override"
+
+    def __init__(self, coordinator: EnkiCoordinator, device: EnkiDevice) -> None:
+        super().__init__(coordinator, device)
+        self._attr_unique_id = f"{DOMAIN}-{device.node_id}-cancel-override"
+
+    @property
+    def available(self) -> bool:
+        return super().available and (self._device.reported.thermostat_override_until is not None)
+
+    async def async_press(self) -> None:
+        if await self.coordinator.api.async_cancel_thermostat_override(
+            self._device.home_id,
+            self._device.node_id,
+        ):
+            self.coordinator.update_cached_value(
+                self.node_id,
+                "thermostat_override_value",
+                None,
+            )
+            self.coordinator.update_cached_value(
+                self.node_id,
+                "thermostat_override_until",
+                None,
+            )

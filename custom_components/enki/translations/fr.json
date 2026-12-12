@@ -83,6 +83,22 @@
       }
     }
   },
+  "services": {
+    "set_override_end_time": {
+      "name": "Changer la fin de la dérogation",
+      "description": "Modifie l'heure de fin d'une dérogation de consigne active.",
+      "fields": {
+        "end_time": {
+          "name": "Heure de fin",
+          "description": "Moment où la dérogation s'arrête et où l'appareil reprend sa politique normale."
+        }
+      }
+    },
+    "cancel_override": {
+      "name": "Annuler la dérogation",
+      "description": "Annule la dérogation de consigne active et reprend la politique normale."
+    }
+  },
   "entity": {
     "alarm_control_panel": {
       "security": {
@@ -228,6 +244,14 @@
       },
       "impulse_relay": {
         "name": "Déclencher"
+      },
+      "cancel_override": {
+        "name": "Annuler la dérogation"
+      }
+    },
+    "datetime": {
+      "override_end": {
+        "name": "Fin de dérogation"
       }
     },
     "binary_sensor": {

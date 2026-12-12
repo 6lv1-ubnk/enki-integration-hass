@@ -45,7 +45,7 @@ assistants.
 
 - **Lights and outlets**: switch, dim, change colour and white temperature
 - **Blinds and shutters**: open, close, stop, set a position
-- **Heating**: radiators and pilot wire, with target temperature and modes
+- **Heating**: radiators and pilot wire, with target temperature and modes, plus the end time and cancellation of an active override
 - **Air conditioning**: heat, cool, dry or fan, with the temperature and fan speed
 - **Ceiling fans**: speed, direction and the light kit
 - **Cameras**: the latest motion snapshot, and a live view on the solar camera

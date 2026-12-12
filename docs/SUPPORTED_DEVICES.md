@@ -246,6 +246,8 @@ Validated on real hardware (Noirot radiator, Equation pilot wire, Equation relay
 
 The Bestherm Lucca 2 referentiel declares no capabilities and a null `mainChangeCapability`, so its capabilities are seeded by model from the reads a reporter probed on the hardware ([#393](https://github.com/cyrilcolinet/enki-integration-hass/issues/393)). The setpoint read and the window-mode / offset / child-lock writes were verified; the setpoint **write** was not, so adjusting the target temperature is expected to work but unconfirmed.
 
+An active command override is exposed as a `datetime` end-time entity and a cancel `button`, and through the `enki.set_override_end_time` / `enki.cancel_override` services. The climate entity reports `override_value` and `override_until`; changing a setpoint under a schedule preserves the existing end time.
+
 ### Thermostat config knobs (v1.18)
 
 Extra referentiel controls, exposed when the thermostat advertises them. Routes and enum values decoded from the app; **real-hardware validation welcome**.
