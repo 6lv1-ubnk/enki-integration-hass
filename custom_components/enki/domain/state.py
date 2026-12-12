@@ -233,6 +233,12 @@ class EnkiDeviceState:
     # Raw heating-controller policy type, e.g. MANUAL or FROST_PROTECTION.
     heating_policy = _str_field("heating_policy")
 
+    @property
+    def thermostat_override_value(self) -> float | None:
+        return as_float(self._data.get("thermostat_override_value"))
+
+    thermostat_override_until = _str_field("thermostat_override_until")
+
     window_open_detection = _str_field("window_open_detection")
 
     window_open_detection_mode = _str_field("window_open_detection_mode")

@@ -66,6 +66,9 @@ _HEATING_POLICY_TTL_SECONDS = 300.0
 _ENERGY_HISTORY_TTL_SECONDS = 3600.0
 # A policy POST that the cloud or the model refuses: fall back instead of failing.
 _POLICY_UNSUPPORTED_STATUSES = frozenset({400, 404, 405, 501})
+# The override is small, but the climate UI should reflect an expiry within a
+# minute; the policy read stays on its longer cache.
+_THERMOSTAT_OVERRIDE_TTL_SECONDS = 60.0
 
 
 def _future_end_time(value: Any) -> str | None:
@@ -79,6 +82,13 @@ def _future_end_time(value: Any) -> str | None:
     if end.tzinfo is None:
         end = end.replace(tzinfo=UTC)
     return value if end > datetime.now(UTC) else None
+
+
+def _end_time_iso(value: datetime | str) -> str:
+    """Normalize a datetime or passthrough an ISO string for the override POST."""
+    if isinstance(value, str):
+        return value
+    return value.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _referentiel_model(node_info: dict[str, Any], device_info: dict[str, Any]) -> str | None:
@@ -121,6 +131,8 @@ class EnkiAPI:
         self._energy_history_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         # node_id -> (monotonic time, heating-controller policy).
         self._heating_policy_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        # node_id -> (monotonic time, active command override).
+        self._thermostat_override_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._node_fingerprints: dict[str, str] = {}
         self._profile_read_errors: dict[str, dict[str, str]] = {}
         self._profile_read_reports: dict[str, dict[str, dict[str, Any]]] = {}
@@ -650,6 +662,14 @@ class EnkiAPI:
             policy_type = policy.get("type")
             if isinstance(policy_type, str):
                 state["heating_policy"] = policy_type
+
+            override = await self.async_get_thermostat_override(home_id, node_id)
+            value = override.get("value")
+            if isinstance(value, (int, float)):
+                state["thermostat_override_value"] = float(value)
+            end_time = override.get("endTime")
+            if isinstance(end_time, str):
+                state["thermostat_override_until"] = end_time
 
         return state
 
@@ -1246,19 +1266,74 @@ class EnkiAPI:
         self._heating_policy_cache[node_id] = (now, policy)
         return policy
 
-    async def async_get_thermostat_override(self, home_id: str, node_id: str) -> dict[str, Any]:
-        """Active command override for the thermostat setpoint ({} when none)."""
+    async def async_get_thermostat_override(
+        self,
+        home_id: str,
+        node_id: str,
+        *,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Active command override, cached; last known value on failure."""
+        now = time.monotonic()
+        cached = self._thermostat_override_cache.get(node_id)
+        if not force and cached is not None and now - cached[0] < _THERMOSTAT_OVERRIDE_TTL_SECONDS:
+            return cached[1]
+
         http = await self._get_http()
         try:
             data = await http.get_override_info(home_id, node_id)
         except (EnkiConnectionError, aiohttp.ClientError, TimeoutError) as err:
             LOGGER.debug("Thermostat override unreadable for node %s: %s", node_id, err)
-            return {}
+            return cached[1] if cached else {}
 
         features = data.get("additionalFeatures") if isinstance(data, dict) else None
         override = features.get("commandOverride") if isinstance(features, dict) else None
         current = override.get("current") if isinstance(override, dict) else None
-        return current if isinstance(current, dict) else {}
+        current = current if isinstance(current, dict) else {}
+        self._thermostat_override_cache[node_id] = (now, current)
+        return current
+
+    def _remember_thermostat_override(self, node_id: str, current: dict[str, Any]) -> None:
+        """Cache the override we just wrote, so the next state write reflects it."""
+        self._thermostat_override_cache[node_id] = (time.monotonic(), current)
+
+    async def async_set_thermostat_override_end_time(
+        self,
+        home_id: str,
+        node_id: str,
+        end_time: datetime | str,
+    ) -> str | None:
+        """Change the end of the active override, keeping its value."""
+        override = await self.async_get_thermostat_override(home_id, node_id, force=True)
+        value = override.get("value")
+        if not isinstance(value, (int, float)) or not override.get("id"):
+            return None
+
+        end_iso = _end_time_iso(end_time)
+        http = await self._get_http()
+        await http.create_thermostat_setpoint_override(
+            home_id,
+            node_id,
+            float(value),
+            end_time=end_iso,
+        )
+        self._remember_thermostat_override(
+            node_id,
+            {**override, "value": float(value), "endTime": end_iso},
+        )
+        return end_iso
+
+    async def async_cancel_thermostat_override(self, home_id: str, node_id: str) -> bool:
+        """Cancel the active override; False when there is none."""
+        override = await self.async_get_thermostat_override(home_id, node_id, force=True)
+        override_id = override.get("id")
+        if not isinstance(override_id, str) or not override_id:
+            return False
+
+        http = await self._get_http()
+        await http.delete_thermostat_setpoint_override(home_id, override_id)
+        self._remember_thermostat_override(node_id, {})
+        return True
 
     def _remember_heating_policy(
         self,
@@ -1353,7 +1428,7 @@ class EnkiAPI:
                     )
                 return True
 
-        override = await self.async_get_thermostat_override(home_id, node_id)
+        override = await self.async_get_thermostat_override(home_id, node_id, force=True)
         end_time = _future_end_time(override.get("endTime"))
         try:
             await http.create_thermostat_setpoint_override(

@@ -556,6 +556,22 @@ class EnkiHttpClient:
             not_found_ok=True,
         )
 
+    async def delete_thermostat_setpoint_override(
+        self,
+        home_id: str,
+        override_id: str,
+    ) -> None:
+        """Cancel one thermostat setpoint override by its cloud id."""
+        prefix = WIRED_PATH_PREFIXES["command_override"]
+        await self.post_command(
+            "command_override",
+            f"{prefix}/override-commands/{override_id}",
+            home_id=home_id,
+            params={"homeId": home_id},
+            method="DELETE",
+            ok_statuses=frozenset({200, 201, 202, 204}),
+        )
+
     async def post_policy(
         self,
         home_id: str,

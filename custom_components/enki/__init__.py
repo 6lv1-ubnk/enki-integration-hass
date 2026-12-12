@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC
+from datetime import datetime as dt_datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+)
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.service import async_extract_entity_ids
 
+from .const import DOMAIN
 from .exceptions import EnkiAuthError, EnkiConnectionError
 from .notifications import EnkiNotifier, notify_for_connection_error
 
@@ -29,6 +40,7 @@ PLATFORMS: list[Platform] = [
     Platform.CAMERA,
     Platform.CLIMATE,
     Platform.COVER,
+    Platform.DATETIME,
     Platform.EVENT,
     Platform.FAN,
     Platform.LIGHT,
@@ -47,6 +59,120 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
     from .migration import async_migrate_entry as migrate_entry
 
     return await migrate_entry(hass, config_entry)
+
+
+def _resolve_override_target(hass: HomeAssistant, entity_id: str) -> tuple[Any, Any] | None:
+    """Resolve an Enki thermostat entity to its coordinator and device."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or entry.platform != DOMAIN:
+        return None
+
+    unique_id = entry.unique_id or ""
+    prefix = f"{DOMAIN}-"
+    suffix = "-thermostat"
+    if not unique_id.startswith(prefix) or not unique_id.endswith(suffix):
+        return None
+    node_id = unique_id[len(prefix) : -len(suffix)]
+
+    for config_entry in hass.config_entries.async_entries(DOMAIN):
+        coordinator = getattr(config_entry, "runtime_data", None)
+        if coordinator is None:
+            continue
+        device = coordinator.get_device_by_node(node_id)
+        if device is not None:
+            return coordinator, device
+    return None
+
+
+async def _async_set_override_end_time(call: ServiceCall) -> None:
+    """Handle enki.set_override_end_time for one or more thermostats."""
+    end_time = call.data.get("end_time")
+    if not isinstance(end_time, dt_datetime):
+        raise HomeAssistantError("end_time must be a datetime")
+    if end_time.tzinfo is None:
+        end_time = end_time.replace(tzinfo=UTC)
+    if end_time <= dt_datetime.now(UTC):
+        raise HomeAssistantError("The override end time must be in the future")
+
+    entity_ids = await async_extract_entity_ids(call)
+    if not entity_ids:
+        raise HomeAssistantError("Target an Enki climate entity")
+
+    resolved = False
+    for entity_id in entity_ids:
+        target = _resolve_override_target(call.hass, entity_id)
+        if target is None:
+            continue
+        resolved = True
+        coordinator, device = target
+        end_iso = await coordinator.api.async_set_thermostat_override_end_time(
+            device.home_id,
+            device.node_id,
+            end_time,
+        )
+        if end_iso is None:
+            raise HomeAssistantError(f"No active setpoint override for {entity_id}")
+        coordinator.update_cached_value(
+            device.node_id,
+            "thermostat_override_until",
+            end_iso,
+        )
+    if not resolved:
+        raise HomeAssistantError("Target an Enki climate entity")
+
+
+async def _async_cancel_override(call: ServiceCall) -> None:
+    """Handle enki.cancel_override for one or more thermostats."""
+    entity_ids = await async_extract_entity_ids(call)
+    if not entity_ids:
+        raise HomeAssistantError("Target an Enki climate entity")
+
+    resolved = False
+    for entity_id in entity_ids:
+        target = _resolve_override_target(call.hass, entity_id)
+        if target is None:
+            continue
+        resolved = True
+        coordinator, device = target
+        if await coordinator.api.async_cancel_thermostat_override(
+            device.home_id,
+            device.node_id,
+        ):
+            coordinator.update_cached_value(
+                device.node_id,
+                "thermostat_override_value",
+                None,
+            )
+            coordinator.update_cached_value(
+                device.node_id,
+                "thermostat_override_until",
+                None,
+            )
+    if not resolved:
+        raise HomeAssistantError("Target an Enki climate entity")
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+    """Register the override services once for every config entry."""
+    hass.services.async_register(
+        DOMAIN,
+        "set_override_end_time",
+        _async_set_override_end_time,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+                vol.Required("end_time"): cv.datetime,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "cancel_override",
+        _async_cancel_override,
+        schema=vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_ids}),
+    )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EnkiConfigEntry) -> bool:
