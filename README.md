@@ -31,8 +31,25 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-
 ---
+
+> ### Ce fork
+>
+> Dépôt `6lv1-ubnk`, construit sur le travail de
+> [cyrilcolinet](https://github.com/cyrilcolinet/enki-integration-hass), qui reste la
+> référence amont et le dépôt à consulter pour tout le reste.
+>
+> Il ajoute le pilotage des radiateurs par la **politique de chauffe** de l'API :
+>
+> - `hvac_mode` lu depuis `policies/current` au lieu d'être déduit de la consigne ;
+> - écriture de consigne par la route politique, dérogation sous programme ;
+> - dérogation exposée et pilotable : entité `datetime` de fin, bouton d'annulation,
+>   services `enki.set_override_end_time` et `enki.cancel_override` ;
+> - presets `manual`, `frost` et `schedule` (étiquette du planning, en lecture) ;
+> - délais de lecture, maintien optimiste et durée de dérogation réglables dans les options.
+>
+> Ces changements sont destinés à être proposés à l'amont ; les branches
+> `feat/1-…` à `feat/5-…` de ce dépôt gardent chaque lot séparé dans cet ordre.
 
 Use your Enki devices in Home Assistant, with the same account as the Enki app: email and
 password, or **sign in with Google or Apple**. Lights, blinds, heating, cameras, sensors and
