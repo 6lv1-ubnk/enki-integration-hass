@@ -429,14 +429,20 @@ to the override depends on where it starts:
   manual setpoint (16.5 °C, not the override's 15.5), and the app dropped its
   derogation banner and re-enabled the "Type de pilotage" button.
 
+The same run repeated from `INDIVIDUAL_SCHEDULE` — planning at 17 °C, override at
+16 °C — behaved identically: `FROST_PROTECTION` applied and kept the override,
+`MANUAL` cleared it. The restored target was 16.5 °C, neither the planning's 17
+nor the override's 16, so the **last manual setpoint is remembered across a
+schedule and an override** rather than recomputed from either.
+
 While an override is active, the target capability reports its value, not the
 policy's. The value form (`{"type": "MANUAL", "capabilityId": …, "value": …}`)
 was not tested against an override.
 
 The cause of an early no-op that we had blamed on the parameter, then on the
-override, is still unidentified; both refuted. The app greys its "Type de
-pilotage" button while an override is active, which is where the second guess
-came from.
+override, is still unidentified; both refuted, and not reproduced from a
+planning either. The app greys its "Type de pilotage" button while an override
+is active, which is where the second guess came from.
 
 A 2xx on this route does not prove the application: read `policies/current` back.
 
