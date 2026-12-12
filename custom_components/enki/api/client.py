@@ -34,7 +34,10 @@ from ..domain.security import (
 from ..domain.videophone import parse_videophone_events, parse_videophone_state
 from ..exceptions import EnkiApiNotFoundError, EnkiConnectionError
 from ..lib.bff import parse_bff_power
-from ..lib.command_override import THERMOSTAT_SETPOINT_CAPABILITY
+from ..lib.command_override import (
+    THERMOSTAT_SETPOINT_CAPABILITY,
+    override_end_time_iso,
+)
 from ..lib.conversion import (
     direction_to_enki_rotation,
     enki_rotation_to_direction,
@@ -1430,6 +1433,8 @@ class EnkiAPI:
 
         override = await self.async_get_thermostat_override(home_id, node_id, force=True)
         end_time = _future_end_time(override.get("endTime"))
+        if end_time is None:
+            end_time = override_end_time_iso()
         try:
             await http.create_thermostat_setpoint_override(
                 home_id,
@@ -1450,6 +1455,14 @@ class EnkiAPI:
                 "thermostat",
                 "change_thermostat_target_temperature",
                 temperature,
+            )
+        else:
+            # The pre-write read cached an empty override. Remember the one we
+            # just created so the next poll exposes the datetime/button before
+            # the 60 s cache expires; the id comes from the forced read later.
+            self._remember_thermostat_override(
+                node_id,
+                {"value": temperature, "endTime": end_time},
             )
         return True
 
