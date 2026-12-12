@@ -4,6 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
+# heating-controller `policies/current` types. The two schedule values are
+# distinct on the wire; they share the same behaviour in the integration today.
+POLICY_MANUAL = "MANUAL"
+POLICY_OFF = "OFF"
+POLICY_FROST = "FROST_PROTECTION"
+POLICY_INDIVIDUAL_SCHEDULE = "INDIVIDUAL_SCHEDULE"
+POLICY_COLLECTIVE_SCHEDULE = "COLLECTIVE_SCHEDULE"
+SCHEDULE_POLICIES = frozenset({POLICY_INDIVIDUAL_SCHEDULE, POLICY_COLLECTIVE_SCHEDULE})
+
 # What an AD-HEWH3-1's referentiel declares for check_water_heater_mode (#285). Only a
 # fallback: a heater that publishes its own list is taken at its word.
 WATER_HEATER_MODES = ("AUTO", "MANUAL", "BOOST", "BOOST_PLUS", "PROG", "CLEAN")
