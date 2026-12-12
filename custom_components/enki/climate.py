@@ -26,6 +26,10 @@ from .domain.airco import (
 from .domain.models import EnkiDevice
 from .entity import EnkiEntity
 from .lib.heating import (
+    POLICY_FROST,
+    POLICY_MANUAL,
+    POLICY_OFF,
+    SCHEDULE_POLICIES,
     thermostat_running_to_hvac_action,
     thermostat_temperature_range,
 )
@@ -87,10 +91,20 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
 
     @property
     def hvac_mode(self) -> HVACMode:
+        policy = self._device.reported.heating_policy
+        if policy == POLICY_OFF:
+            return HVACMode.OFF
+        if policy in {POLICY_MANUAL, POLICY_FROST, *SCHEDULE_POLICIES}:
+            return HVACMode.HEAT
         target = self.native_target_temperature
         if target is not None and target <= self._off_temperature:
             return HVACMode.OFF
         return HVACMode.HEAT
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        policy = self._device.reported.heating_policy
+        return {"heating_policy": policy} if policy else {}
 
     @property
     def hvac_action(self) -> HVACAction | None:

@@ -230,6 +230,9 @@ class EnkiDeviceState:
 
     thermostat_running_state = _str_field("thermostat_running_state")
 
+    # Raw heating-controller policy type, e.g. MANUAL or FROST_PROTECTION.
+    heating_policy = _str_field("heating_policy")
+
     window_open_detection = _str_field("window_open_detection")
 
     window_open_detection_mode = _str_field("window_open_detection_mode")

@@ -532,6 +532,16 @@ class EnkiHttpClient:
             json=payload,
         )
 
+    async def get_current_policy(self, home_id: str, node_id: str) -> dict[str, Any]:
+        """Active heating-controller policy for a thermostat ({} when unreadable)."""
+        return await self._read_optional(
+            "heating_controller",
+            f"/nodes/{node_id}/policies/current",
+            home_id=home_id,
+            params={"homeId": home_id},
+            not_found_ok=True,
+        )
+
     async def post_policy(
         self,
         home_id: str,
