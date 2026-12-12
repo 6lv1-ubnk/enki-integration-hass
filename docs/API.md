@@ -426,6 +426,14 @@ writes do, so the card flips on the click instead of after the cloud round trip.
 The write is undone and the caller gets an error when the POST raises or comes
 back unapplied: an optimistic preset never survives a refused policy.
 
+A policy change moves the setpoint as well, so the patch carries both: `frost`
+pins it to the range minimum (7 °C on the measured model), `manual` brings back
+the last setpoint seen under `MANUAL` — the one the cloud restores, which no
+route exposes. A successful write then requests a refresh, because the same POST
+settles the override (`MANUAL` clears it) and the override read is cached for a
+minute. Without the setpoint patch the card advertised "Hors-gel 16,5 °C" until
+the next poll.
+
 The Enki app has no "Hors-gel" preset: its only frost control is the pilotage
 type, which is `FROST_PROTECTION` and maps to the `frost` preset. A 7 °C setpoint
 is not a policy — it leaves `MANUAL` or the running schedule in place, and Home
