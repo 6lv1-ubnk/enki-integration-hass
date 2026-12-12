@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.40.0](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.39.0...v1.40.0) (2026-12-12)
+
+
+### Features
+
+* **climate:** apply preset changes optimistically ([55aeb34](https://github.com/6lv1-ubnk/enki-integration-hass/commit/55aeb34b2638dbf4ff286509875beec47cd1f65e))
+* **climate:** expose and control thermostat setpoint overrides ([9f27e27](https://github.com/6lv1-ubnk/enki-integration-hass/commit/9f27e27d3a2eb6c81a723ccb58b40365a026da06))
+* **climate:** label the Enki planning with a schedule preset ([98ee52c](https://github.com/6lv1-ubnk/enki-integration-hass/commit/98ee52cc90033e539a68280552b07d455036b7e1))
+* **climate:** map manual and frost presets to heating policies ([3f6cddd](https://github.com/6lv1-ubnk/enki-integration-hass/commit/3f6cddd659df87c1c995a9a534029abc707733f5))
+* **climate:** report hvac mode from the heating policy ([01cd345](https://github.com/6lv1-ubnk/enki-integration-hass/commit/01cd345d3c244774a9f43438484f32675acea6ff))
+* **climate:** write setpoints through heating policies ([584bdbd](https://github.com/6lv1-ubnk/enki-integration-hass/commit/584bdbdcc0c02e779a727762abb9cabbac4cbba4))
+* **options:** make the thermostat read windows and derogation length configurable ([5a3ddd3](https://github.com/6lv1-ubnk/enki-integration-hass/commit/5a3ddd350c636a390d29459a9fdbc968336c64e9))
+
+
+### Bug Fixes
+
+* **climate:** drop the protective policy as soon as a setpoint leaves it ([0b73022](https://github.com/6lv1-ubnk/enki-integration-hass/commit/0b73022f9fe628e7c1e1f139481ceff5d677ee90))
+* **climate:** expose a just-created schedule override immediately ([a895985](https://github.com/6lv1-ubnk/enki-integration-hass/commit/a89598522c7c2a36d4d9ec2d840056ce34e67857))
+* **climate:** move the setpoint with an optimistic preset ([508ed28](https://github.com/6lv1-ubnk/enki-integration-hass/commit/508ed2827470e6f54a1975ab54f6dbd439d13e1d))
+* **climate:** refresh after a setpoint write so the policy catches up ([fd33578](https://github.com/6lv1-ubnk/enki-integration-hass/commit/fd33578a6cbe7221d6f92fe9e238a9a45b86a8e0))
+* **heating:** scope policy writes with the homeId query ([aacd8ee](https://github.com/6lv1-ubnk/enki-integration-hass/commit/aacd8ee3bcfda9596c8d643e0dad1ccec1b3d591))
+
 ## [1.39.0](https://github.com/cyrilcolinet/enki-integration-hass/compare/v1.38.0...v1.39.0) (2026-12-09)
 
 
