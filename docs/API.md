@@ -398,6 +398,27 @@ told the setpoint was not applied.
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
+## Command override (api-enki-command-override-prod)
+
+Base: `https://enki.api.devportal.adeo.cloud/api-enki-command-override-prod/v1`
+Gateway key: `ENKI_COMMAND_OVERRIDE_API_KEY`. Headers: `Authorization`, `X-Gateway-APIKey`, `homeId`.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `override-commands` | `{"homeId", "nodeId", "type": "DEROGATION", "capabilityId": "change_thermostat_target_temperature", "value", "endTime"}`; answers 201/204 |
+| DELETE | `override-commands/{id}?homeId=…` | cancels one override; the id comes from `override-commands/infos` |
+| GET | `heating-controller/…/override-commands/infos?capabilityIds=…&nodeId=…` | active override; the read lives on heating-controller, not this service |
+
+`endTime` is honoured by the cloud (measured on a BE_ELHE_1: a +2 min value was
+returned unchanged). Each POST with an active override reuses its id; sending
+the existing `endTime` edits the value without extending the window. A new
+override uses `now + 24 h`.
+
+HA exposes the active override through `datetime.<radiator>_fin_de_derogation`
+and `button.<radiator>_annuler_derogation`, plus the
+`enki.set_override_end_time` and `enki.cancel_override` services. The climate
+entity also carries `override_value` and `override_until` attributes.
+
 ## Consumption (api-enki-consumption-prod)
 
 Base: `https://enki.api.devportal.adeo.cloud/api-enki-consumption-prod/v1/consumption`

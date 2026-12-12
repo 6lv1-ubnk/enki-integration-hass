@@ -47,7 +47,9 @@ _HA_STUBS = [
     "homeassistant.helpers.entity_platform",
     "homeassistant.helpers.update_coordinator",
     "homeassistant.helpers.selector",
+    "homeassistant.helpers.service",
     "homeassistant.helpers.storage",
+    "homeassistant.helpers.config_validation",
     "homeassistant.components",
     "homeassistant.components.fan",
     "homeassistant.components.light",
@@ -57,6 +59,7 @@ _HA_STUBS = [
     "homeassistant.components.sensor",
     "homeassistant.components.cover",
     "homeassistant.components.button",
+    "homeassistant.components.datetime",
     "homeassistant.components.climate",
     "homeassistant.components.climate.const",
     "homeassistant.components.switch",
@@ -113,6 +116,7 @@ _ha_const.CONF_PASSWORD = "password"
 _ha_const.CONF_SCAN_INTERVAL = "scan_interval"
 _ha_const.__version__ = "test"
 _ha_const.ATTR_TEMPERATURE = "temperature"
+_ha_const.ATTR_ENTITY_ID = "entity_id"
 _ha_const.LIGHT_LUX = "lx"
 _ha_const.PERCENTAGE = "%"
 _ha_const.UnitOfEnergy = MagicMock()
@@ -254,6 +258,9 @@ _cover.CoverDeviceClass = _CoverDeviceClass
 
 _button = sys.modules["homeassistant.components.button"]
 _button.ButtonEntity = _HaEntity
+
+_datetime = sys.modules["homeassistant.components.datetime"]
+_datetime.DateTimeEntity = _HaEntity
 
 _light = sys.modules["homeassistant.components.light"]
 _light.LightEntity = _HaEntity

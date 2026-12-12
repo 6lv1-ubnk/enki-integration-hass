@@ -188,3 +188,19 @@ async def test_set_temperature_does_not_cache_when_protective_policy_refuses() -
     await e.async_set_temperature(**{ATTR_TEMPERATURE: 19.5})
 
     e.coordinator.update_cached_value.assert_not_called()
+
+
+def test_extra_state_attributes_include_the_override() -> None:
+    e = _entity(
+        {
+            "heating_policy": "INDIVIDUAL_SCHEDULE",
+            "thermostat_override_value": 19.5,
+            "thermostat_override_until": "2099-01-01T00:00:00Z",
+        }
+    )
+
+    assert e.extra_state_attributes == {
+        "heating_policy": "INDIVIDUAL_SCHEDULE",
+        "override_value": 19.5,
+        "override_until": "2099-01-01T00:00:00Z",
+    }
