@@ -68,7 +68,6 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
 
     _attr_has_entity_name = True
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
-    _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_translation_key = "thermostat"
 
@@ -88,6 +87,28 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
     @property
     def native_target_temperature(self) -> float | None:
         return self._device.reported.thermostat_target_temperature
+
+    @property
+    def supported_features(self) -> ClimateEntityFeature:
+        features = ClimateEntityFeature.TARGET_TEMPERATURE
+        if self.preset_modes is not None:
+            features |= ClimateEntityFeature.PRESET_MODE
+        return features
+
+    @property
+    def preset_modes(self) -> list[str] | None:
+        # Only expose presets once policies/current has answered: a model that
+        # speaks thermostat-prod has no policy to write.
+        return ["manual", "frost"] if self._device.reported.heating_policy else None
+
+    @property
+    def preset_mode(self) -> str | None:
+        policy = self._device.reported.heating_policy
+        if policy == POLICY_FROST:
+            return "frost"
+        if policy == POLICY_MANUAL:
+            return "manual"
+        return None
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -191,6 +212,24 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
             # setpoint sent while the app had moved to a schedule showed the
             # stale policy for the rest of the cycle.
             self.coordinator.async_request_refresh()
+
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        if preset_mode == "manual":
+            policy_type = POLICY_MANUAL
+        elif preset_mode == "frost":
+            policy_type = POLICY_FROST
+        else:
+            return
+        if await self.coordinator.api.async_set_thermostat_policy(
+            self._device.home_id,
+            self._device.node_id,
+            policy_type,
+        ):
+            self.coordinator.update_cached_value(
+                self.node_id,
+                "heating_policy",
+                policy_type,
+            )
 
 
 class EnkiAirConditionerClimate(EnkiEntity, ClimateEntity):

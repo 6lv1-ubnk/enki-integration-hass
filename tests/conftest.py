@@ -289,6 +289,7 @@ class _ClimateEntityFeature(IntFlag):
 
     TARGET_TEMPERATURE = 1
     FAN_MODE = 8
+    PRESET_MODE = 16
     SWING_MODE = 32
     TURN_OFF = 128
     TURN_ON = 256
