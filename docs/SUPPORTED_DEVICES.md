@@ -248,7 +248,13 @@ The Bestherm Lucca 2 referentiel declares no capabilities and a null `mainChange
 
 An active command override is exposed as a `datetime` end-time entity and a cancel `button`, and through the `enki.set_override_end_time` / `enki.cancel_override` services. The climate entity reports `override_value` and `override_until`; changing a setpoint under a schedule preserves the existing end time.
 
-When the policy is readable, the thermostat also exposes `manual` / `frost` presets: `frost` writes the `FROST_PROTECTION` policy, `manual` writes `MANUAL`. The app's own "Hors-gel" preset is a setpoint shortcut under the current policy; use **Type de pilotage → Changer** in the app, or HA's frost preset, to change the policy itself.
+When the policy is readable, the thermostat exposes `schedule` / `manual` /
+`frost` presets. `manual` writes the `MANUAL` policy and `frost` the
+`FROST_PROTECTION` one. `schedule` is read-only: it labels the planning and its
+setpoint, and writing it back is refused by the cloud, so switching to a plan
+stays in the app (**Type de pilotage → Changer**). The app has no "Hors-gel"
+preset — its only frost control is that pilotage type — and a 7 °C setpoint is
+not a policy: it leaves the current `MANUAL` or schedule in place.
 
 ### Thermostat config knobs (v1.18)
 
