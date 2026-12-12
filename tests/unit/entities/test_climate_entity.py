@@ -226,6 +226,30 @@ async def test_set_temperature_does_not_refresh_when_the_write_fails() -> None:
 
 
 @pytest.mark.asyncio
+async def test_leaving_frost_for_a_setpoint_drops_the_protective_policy() -> None:
+    """The cloud writes MANUAL; the card must not show Hors-gel next to 16,5 °C."""
+    e = _entity({"heating_policy": "FROST_PROTECTION", "thermostat_target_temperature": 7.0})
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 16.5})
+
+    assert e.coordinator.update_cached_value.call_args_list == [
+        call("node-1", "thermostat_target_temperature", 16.5),
+        call("node-1", "heating_policy", "MANUAL"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_leaving_off_for_a_setpoint_drops_the_off_policy() -> None:
+    e = _entity({"heating_policy": "OFF", "thermostat_target_temperature": 7.0})
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 19.0})
+
+    assert call("node-1", "heating_policy", "MANUAL") in (
+        e.coordinator.update_cached_value.call_args_list
+    )
+
+
+@pytest.mark.asyncio
 async def test_set_hvac_off_uses_off_policy() -> None:
     e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 21.0})
 
