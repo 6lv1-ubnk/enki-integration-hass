@@ -103,8 +103,17 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        attributes: dict[str, Any] = {}
         policy = self._device.reported.heating_policy
-        return {"heating_policy": policy} if policy else {}
+        if policy:
+            attributes["heating_policy"] = policy
+        override_value = self._device.reported.thermostat_override_value
+        if override_value is not None:
+            attributes["override_value"] = override_value
+        override_until = self._device.reported.thermostat_override_until
+        if override_until:
+            attributes["override_until"] = override_until
+        return attributes
 
     @property
     def hvac_action(self) -> HVACAction | None:

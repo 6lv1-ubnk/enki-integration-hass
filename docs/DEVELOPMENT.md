@@ -220,7 +220,7 @@ custom_components/enki/
 ├── __init__.py, manifest.json, config_flow.py, coordinator.py, entity.py
 ├── fan_airflow.py, light_behavior.py   # helpers shared by the fan and light entities
 ├── alarm_control_panel.py
-├── binary_sensor.py, button.py, camera.py, climate.py, cover.py, fan.py, light.py
+├── binary_sensor.py, button.py, camera.py, climate.py, cover.py, datetime.py, fan.py, light.py
 ├── number.py, select.py, sensor.py, switch.py, update.py
 ├── device_trigger.py, diagnostics.py
 ├── const.py, exceptions.py, migration.py, notifications.py, gateway_keys_data.py
