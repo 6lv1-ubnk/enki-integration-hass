@@ -119,9 +119,37 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:
+            if self._device.reported.heating_policy == POLICY_OFF:
+                return
+            if await self.coordinator.api.async_set_thermostat_policy(
+                self._device.home_id,
+                self._device.node_id,
+                POLICY_OFF,
+            ):
+                self.coordinator.update_cached_value(
+                    self.node_id,
+                    "heating_policy",
+                    POLICY_OFF,
+                )
+                return
             await self.async_set_temperature(**{ATTR_TEMPERATURE: self._off_temperature})
             return
         if hvac_mode != HVACMode.HEAT:
+            return
+        if self._device.reported.heating_policy == POLICY_MANUAL:
+            target = self.native_target_temperature
+            if target is not None and target > self._off_temperature:
+                return
+        if await self.coordinator.api.async_set_thermostat_policy(
+            self._device.home_id,
+            self._device.node_id,
+            POLICY_MANUAL,
+        ):
+            self.coordinator.update_cached_value(
+                self.node_id,
+                "heating_policy",
+                POLICY_MANUAL,
+            )
             return
         target = self.native_target_temperature
         if target is not None and target > self._off_temperature:
@@ -135,16 +163,17 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
         if temperature is None:
             return
         with self.coordinator.optimistic(self.node_id):
-            self.coordinator.update_cached_value(
-                self.node_id,
-                "thermostat_target_temperature",
-                float(temperature),
-            )
-            await self.coordinator.api.async_set_thermostat_target_temperature(
+            applied = await self.coordinator.api.async_set_thermostat_target_temperature(
                 self._device.home_id,
                 self._device.node_id,
                 float(temperature),
             )
+            if applied:
+                self.coordinator.update_cached_value(
+                    self.node_id,
+                    "thermostat_target_temperature",
+                    float(temperature),
+                )
 
 
 class EnkiAirConditionerClimate(EnkiEntity, ClimateEntity):

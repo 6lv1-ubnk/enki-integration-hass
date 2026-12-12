@@ -542,26 +542,47 @@ class EnkiHttpClient:
             not_found_ok=True,
         )
 
+    async def get_override_info(self, home_id: str, node_id: str) -> dict[str, Any]:
+        """Active command override for the thermostat setpoint ({} when none)."""
+        return await self._read_optional(
+            "heating_controller",
+            "/override-commands/infos",
+            home_id=home_id,
+            params={
+                "capabilityIds": THERMOSTAT_SETPOINT_CAPABILITY,
+                "nodeId": node_id,
+                "homeId": home_id,
+            },
+            not_found_ok=True,
+        )
+
     async def post_policy(
         self,
         home_id: str,
         node_id: str,
-        capability: str,
-        value: Any,
+        capability: str | None,
+        value: Any = None,
+        *,
+        policy_type: str | None = None,
     ) -> None:
-        """Set a capability through heating-controller's generic policy (app 2.27.0).
+        """Set a capability, or a bare type, through heating-controller's policy route.
 
-        This is where the water heater's mode went after its own service dropped
-        `change-water-heater-mode`: the same capability id, one route for all of them.
-
-        The app's model also carries a `type`, which it fills only for numeric
-        policies and leaves empty for a capability value like this one.
+        The water heater sends a capability and its value. A thermostat also
+        sends the policy `type` (MANUAL, OFF, FROST_PROTECTION); a MANUAL policy
+        carries the setpoint capability and value alongside it.
         """
+        payload: dict[str, Any] = {}
+        if policy_type is not None:
+            payload["type"] = policy_type
+        if capability is not None:
+            payload["capabilityId"] = capability
+        if value is not None:
+            payload["value"] = value
         await self.post_command(
             "heating_controller",
             f"{WIRED_PATH_PREFIXES['heating_controller']}/nodes/{node_id}/policies",
             home_id=home_id,
-            json={"capabilityId": capability, "value": value},
+            json=payload,
         )
 
     async def capability_post(

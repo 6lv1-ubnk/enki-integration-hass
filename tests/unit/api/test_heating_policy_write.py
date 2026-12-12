@@ -1,0 +1,212 @@
+"""Tests for writing thermostat setpoints through heating policies."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from aioresponses import aioresponses
+from enki.api.client import EnkiAPI
+from enki.api.gateway_registry import WIRED_PATH_PREFIXES
+from enki.exceptions import EnkiConnectionError
+from enki.lib.command_override import THERMOSTAT_SETPOINT_CAPABILITY
+
+ENKI_BASE = "https://enki.api.devportal.adeo.cloud"
+
+
+def _api(policy_type: str) -> tuple[EnkiAPI, MagicMock]:
+    api = EnkiAPI("user@example.com", "secret")
+    http = MagicMock()
+    http.get_current_policy = AsyncMock(return_value={"type": policy_type})
+    http.post_policy = AsyncMock()
+    http.create_thermostat_setpoint_override = AsyncMock()
+    http.get_override_info = AsyncMock(return_value={})
+    api._get_http = AsyncMock(return_value=http)  # type: ignore[method-assign]
+    api.async_set_capability_value = AsyncMock()
+    return api, http
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("policy_type", ["MANUAL", "FROST_PROTECTION", "OFF"])
+async def test_protective_or_manual_policy_writes_a_manual_setpoint(
+    policy_type: str,
+) -> None:
+    api, http = _api(policy_type)
+
+    applied = await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    assert applied is True
+    http.post_policy.assert_awaited_once_with(
+        "home-1",
+        "node-1",
+        THERMOSTAT_SETPOINT_CAPABILITY,
+        19.5,
+        policy_type="MANUAL",
+    )
+    http.create_thermostat_setpoint_override.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("policy_type", ["INDIVIDUAL_SCHEDULE", "COLLECTIVE_SCHEDULE"])
+async def test_schedule_policy_uses_the_command_override(policy_type: str) -> None:
+    api, http = _api(policy_type)
+
+    applied = await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    assert applied is True
+    http.post_policy.assert_not_awaited()
+    http.create_thermostat_setpoint_override.assert_awaited_once_with(
+        "home-1", "node-1", 19.5, end_time=None
+    )
+
+
+@pytest.mark.asyncio
+async def test_schedule_reuses_the_active_override_end_time() -> None:
+    api, http = _api("INDIVIDUAL_SCHEDULE")
+    http.get_override_info.return_value = {
+        "additionalFeatures": {
+            "commandOverride": {"current": {"value": 19.5, "endTime": "2099-01-01T00:00:00Z"}}
+        }
+    }
+
+    await api.async_set_thermostat_target_temperature("home-1", "node-1", 20.0)
+
+    assert http.create_thermostat_setpoint_override.await_args.kwargs["end_time"] == (
+        "2099-01-01T00:00:00Z"
+    )
+
+
+@pytest.mark.asyncio
+async def test_schedule_ignores_a_past_override_end_time() -> None:
+    api, http = _api("INDIVIDUAL_SCHEDULE")
+    http.get_override_info.return_value = {
+        "additionalFeatures": {
+            "commandOverride": {"current": {"value": 19.5, "endTime": "2020-01-01T00:00:00Z"}}
+        }
+    }
+
+    await api.async_set_thermostat_target_temperature("home-1", "node-1", 20.0)
+
+    assert http.create_thermostat_setpoint_override.await_args.kwargs["end_time"] is None
+
+
+@pytest.mark.asyncio
+async def test_manual_policy_falls_back_to_derogation_when_policy_route_fails() -> None:
+    api, http = _api("MANUAL")
+    http.post_policy.side_effect = EnkiConnectionError("unsupported", status=404)
+
+    applied = await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    assert applied is True
+    http.create_thermostat_setpoint_override.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_frost_policy_does_not_create_a_ghost_override() -> None:
+    api, http = _api("FROST_PROTECTION")
+    http.post_policy.side_effect = EnkiConnectionError("unsupported", status=404)
+
+    applied = await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    assert applied is False
+    http.create_thermostat_setpoint_override.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_off_policy_does_not_create_a_ghost_override() -> None:
+    api, http = _api("OFF")
+    http.post_policy.side_effect = EnkiConnectionError("unsupported", status=404)
+
+    applied = await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    assert applied is False
+    http.create_thermostat_setpoint_override.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unexpected_policy_failure_is_raised() -> None:
+    api, http = _api("MANUAL")
+    http.post_policy.side_effect = EnkiConnectionError("upstream", status=500)
+
+    with pytest.raises(EnkiConnectionError):
+        await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    http.create_thermostat_setpoint_override.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_set_thermostat_policy_returns_false_on_404() -> None:
+    api, http = _api("MANUAL")
+    http.post_policy.side_effect = EnkiConnectionError("unsupported", status=404)
+
+    assert await api.async_set_thermostat_policy("home-1", "node-1", "OFF") is False
+    assert "node-1" not in api._heating_policy_cache
+
+
+@pytest.mark.asyncio
+async def test_set_thermostat_policy_updates_the_cache() -> None:
+    api, http = _api("MANUAL")
+
+    assert await api.async_set_thermostat_policy("home-1", "node-1", "OFF") is True
+    assert api._heating_policy_cache["node-1"][1] == {"type": "OFF"}
+
+
+@pytest.mark.asyncio
+async def test_get_thermostat_override_parses_the_current_entry() -> None:
+    api, http = _api("MANUAL")
+    http.get_override_info.return_value = {
+        "additionalFeatures": {
+            "commandOverride": {"current": {"id": "o-1", "value": 19.5, "endTime": "x"}}
+        }
+    }
+
+    assert await api.async_get_thermostat_override("home-1", "node-1") == {
+        "id": "o-1",
+        "value": 19.5,
+        "endTime": "x",
+    }
+
+
+@pytest.mark.asyncio
+async def test_transport_post_policy_sends_a_bare_type() -> None:
+    api = EnkiAPI("user@example.com", "secret")
+    api._auth.connect = AsyncMock()
+    api._auth.ensure_valid = AsyncMock()
+    api._auth.auth_headers = MagicMock(side_effect=lambda extra: extra)
+
+    prefix = WIRED_PATH_PREFIXES["heating_controller"]
+    url = f"{ENKI_BASE}{prefix}/nodes/node-1/policies"
+
+    with aioresponses() as mocked:
+        mocked.post(url, status=204)
+        http = await api._get_http()
+        await http.post_policy("home-1", "node-1", None, policy_type="OFF")
+
+    assert mocked.requests
+    call = next(iter(mocked.requests.values()))[-1]
+    assert call.kwargs["json"] == {"type": "OFF"}
+    await api.async_close()
+
+
+@pytest.mark.asyncio
+async def test_transport_post_policy_keeps_the_water_heater_payload() -> None:
+    api = EnkiAPI("user@example.com", "secret")
+    api._auth.connect = AsyncMock()
+    api._auth.ensure_valid = AsyncMock()
+    api._auth.auth_headers = MagicMock(side_effect=lambda extra: extra)
+
+    prefix = WIRED_PATH_PREFIXES["heating_controller"]
+    url = f"{ENKI_BASE}{prefix}/nodes/node-1/policies"
+
+    with aioresponses() as mocked:
+        mocked.post(url, status=204)
+        http = await api._get_http()
+        await http.post_policy("home-1", "node-1", "change_water_heater_mode", "CLEAN")
+
+    assert mocked.requests
+    call = next(iter(mocked.requests.values()))[-1]
+    assert call.kwargs["json"] == {
+        "capabilityId": "change_water_heater_mode",
+        "value": "CLEAN",
+    }
+    await api.async_close()
