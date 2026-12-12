@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -178,13 +179,14 @@ async def test_transport_post_policy_sends_a_bare_type() -> None:
     url = f"{ENKI_BASE}{prefix}/nodes/node-1/policies"
 
     with aioresponses() as mocked:
-        mocked.post(url, status=204)
+        mocked.post(re.compile(re.escape(url) + r"(\?.*)?$"), status=204)
         http = await api._get_http()
         await http.post_policy("home-1", "node-1", None, policy_type="OFF")
 
     assert mocked.requests
     call = next(iter(mocked.requests.values()))[-1]
     assert call.kwargs["json"] == {"type": "OFF"}
+    assert call.kwargs["params"] == {"homeId": "home-1"}
     await api.async_close()
 
 
@@ -199,7 +201,7 @@ async def test_transport_post_policy_keeps_the_water_heater_payload() -> None:
     url = f"{ENKI_BASE}{prefix}/nodes/node-1/policies"
 
     with aioresponses() as mocked:
-        mocked.post(url, status=204)
+        mocked.post(re.compile(re.escape(url) + r"(\?.*)?$"), status=204)
         http = await api._get_http()
         await http.post_policy("home-1", "node-1", "change_water_heater_mode", "CLEAN")
 
@@ -209,4 +211,5 @@ async def test_transport_post_policy_keeps_the_water_heater_payload() -> None:
         "capabilityId": "change_water_heater_mode",
         "value": "CLEAN",
     }
+    assert call.kwargs["params"] == {"homeId": "home-1"}
     await api.async_close()

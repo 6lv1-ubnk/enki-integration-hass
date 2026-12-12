@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -27,10 +28,13 @@ async def test_setting_the_mode_posts_the_policy_the_app_sends() -> None:
     url = f"{ENKI_BASE}/api-enki-heating-controller-prod/v1/nodes/node-wh/policies"
 
     with aioresponses() as mocked:
-        mocked.post(url, status=204)
+        mocked.post(re.compile(re.escape(url) + r"(\?.*)?$"), status=204)
         await api.async_set_water_heater_mode("home-1", "node-wh", "CLEAN")
 
-    [(_, sent)] = [(key, calls) for key, calls in mocked.requests.items() if str(key[1]) == url]
+    [(_, sent)] = [
+        (key, calls) for key, calls in mocked.requests.items() if str(key[1]).startswith(url)
+    ]
     assert sent[0].kwargs["json"] == {"capabilityId": "change_water_heater_mode", "value": "CLEAN"}
+    assert sent[0].kwargs["params"] == {"homeId": "home-1"}
     assert sent[0].kwargs["headers"]["homeId"] == "home-1"
     await api.async_close()
