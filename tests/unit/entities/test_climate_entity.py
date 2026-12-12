@@ -173,6 +173,27 @@ async def test_set_preset_manual_without_a_remembered_setpoint_only_writes_the_p
     e.coordinator.update_cached_value.assert_called_once_with("node-1", "heating_policy", "MANUAL")
 
 
+@pytest.mark.asyncio
+async def test_set_preset_manual_does_not_remember_the_range_minimum() -> None:
+    """The card can show the frost pin under MANUAL; that is not a setpoint.
+
+    Seen on a BE_ELHE_1: a manual press while the radiator was OFF predicted
+    7 °C, the range minimum a frost policy pins, and the card stayed there until
+    the next poll put the restored 16.5 back.
+    """
+    e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 7.0})
+    assert e._attr_min_temp == 7.0
+
+    await e.async_set_preset_mode("manual")
+    e._device.last_reported_value["heating_policy"] = "OFF"
+    e._device.last_reported_value["thermostat_target_temperature"] = 16.5
+    e.coordinator.update_cached_value.reset_mock()
+
+    await e.async_set_preset_mode("manual")
+
+    e.coordinator.update_cached_value.assert_called_once_with("node-1", "heating_policy", "MANUAL")
+
+
 def test_extra_state_attributes_reports_the_raw_policy() -> None:
     assert _entity({"heating_policy": "COLLECTIVE_SCHEDULE"}).extra_state_attributes == {
         "heating_policy": "COLLECTIVE_SCHEDULE"
