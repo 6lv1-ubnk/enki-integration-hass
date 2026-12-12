@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-# Enki app uses timed DEROGATION overrides; HA has no duration UI yet.
-DEFAULT_DEROGATION_HOURS = 24
+from ..const import DEFAULT_DEROGATION_HOURS
 
+# Enki app uses timed DEROGATION overrides; the options flow sets the length.
 THERMOSTAT_SETPOINT_CAPABILITY = "change_thermostat_target_temperature"
 OVERRIDE_TYPE_DEROGATION = "DEROGATION"
 

@@ -35,6 +35,7 @@ from ..domain.videophone import parse_videophone_events, parse_videophone_state
 from ..exceptions import EnkiApiNotFoundError, EnkiConnectionError
 from ..lib.bff import parse_bff_power
 from ..lib.command_override import (
+    DEFAULT_DEROGATION_HOURS,
     THERMOSTAT_SETPOINT_CAPABILITY,
     override_end_time_iso,
 )
@@ -117,7 +118,20 @@ class EnkiAPI:
         password: str | None = None,
         *,
         refresh_token: str | None = None,
+        policy_ttl: float | None = None,
+        override_ttl: float | None = None,
+        derogation_hours: float | None = None,
     ) -> None:
+        # Read windows and the derogation length come from the options flow; the
+        # module constants stay the defaults so a direct EnkiAPI (probes, tests)
+        # behaves exactly as before.
+        self._policy_ttl = _HEATING_POLICY_TTL_SECONDS if policy_ttl is None else float(policy_ttl)
+        self._override_ttl = (
+            _THERMOSTAT_OVERRIDE_TTL_SECONDS if override_ttl is None else float(override_ttl)
+        )
+        self._derogation_hours = int(
+            DEFAULT_DEROGATION_HOURS if derogation_hours is None else derogation_hours
+        )
         self._auth = EnkiAuthSession(username, password, refresh_token=refresh_token)
         self._session: aiohttp.ClientSession | None = None
         self._http: EnkiHttpClient | None = None
@@ -1254,7 +1268,7 @@ class EnkiAPI:
         """Active heating-controller policy, cached; last known value on failure."""
         now = time.monotonic()
         cached = self._heating_policy_cache.get(node_id)
-        if not force and cached is not None and now - cached[0] < _HEATING_POLICY_TTL_SECONDS:
+        if not force and cached is not None and now - cached[0] < self._policy_ttl:
             return cached[1]
 
         http = await self._get_http()
@@ -1279,7 +1293,7 @@ class EnkiAPI:
         """Active command override, cached; last known value on failure."""
         now = time.monotonic()
         cached = self._thermostat_override_cache.get(node_id)
-        if not force and cached is not None and now - cached[0] < _THERMOSTAT_OVERRIDE_TTL_SECONDS:
+        if not force and cached is not None and now - cached[0] < self._override_ttl:
             return cached[1]
 
         http = await self._get_http()
@@ -1438,7 +1452,7 @@ class EnkiAPI:
         override = await self.async_get_thermostat_override(home_id, node_id, force=True)
         end_time = _future_end_time(override.get("endTime"))
         if end_time is None:
-            end_time = override_end_time_iso()
+            end_time = override_end_time_iso(hours=self._derogation_hours)
         try:
             await http.create_thermostat_setpoint_override(
                 home_id,

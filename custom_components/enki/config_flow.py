@@ -36,14 +36,30 @@ from .api.auth import (
 )
 from .const import (
     CONF_AUTH_PROVIDER,
+    CONF_DEROGATION_HOURS,
+    CONF_OPTIMISTIC_HOLD,
+    CONF_OVERRIDE_TTL,
+    CONF_POLICY_TTL,
     CONF_REFRESH_TOKEN,
     CONF_SCAN_INTERVAL,
     CONF_TELEMETRY,
     CONF_TELEMETRY_ONBOARDING,
+    DEFAULT_DEROGATION_HOURS,
+    DEFAULT_OPTIMISTIC_HOLD,
+    DEFAULT_OVERRIDE_TTL,
+    DEFAULT_POLICY_TTL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     LOGGER,
+    MAX_DEROGATION_HOURS,
+    MAX_OPTIMISTIC_HOLD,
+    MAX_OVERRIDE_TTL,
+    MAX_POLICY_TTL,
     MAX_SCAN_INTERVAL,
+    MIN_DEROGATION_HOURS,
+    MIN_OPTIMISTIC_HOLD,
+    MIN_OVERRIDE_TTL,
+    MIN_POLICY_TTL,
     MIN_SCAN_INTERVAL,
     SSO_PROVIDERS,
 )
@@ -391,6 +407,10 @@ class EnkiOptionsFlow(OptionsFlow):
                 **dict(self._config_entry.options),
                 CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
                 CONF_TELEMETRY: user_input[CONF_TELEMETRY],
+                CONF_POLICY_TTL: user_input[CONF_POLICY_TTL],
+                CONF_OVERRIDE_TTL: user_input[CONF_OVERRIDE_TTL],
+                CONF_OPTIMISTIC_HOLD: user_input[CONF_OPTIMISTIC_HOLD],
+                CONF_DEROGATION_HOURS: user_input[CONF_DEROGATION_HOURS],
             }
             return self.async_create_entry(title="", data=options)
 
@@ -399,6 +419,14 @@ class EnkiOptionsFlow(OptionsFlow):
             DEFAULT_SCAN_INTERVAL,
         )
         current_telemetry = self._config_entry.options.get(CONF_TELEMETRY, False)
+        policy_ttl = self._config_entry.options.get(CONF_POLICY_TTL, DEFAULT_POLICY_TTL)
+        override_ttl = self._config_entry.options.get(CONF_OVERRIDE_TTL, DEFAULT_OVERRIDE_TTL)
+        optimistic_hold = self._config_entry.options.get(
+            CONF_OPTIMISTIC_HOLD, DEFAULT_OPTIMISTIC_HOLD
+        )
+        derogation_hours = self._config_entry.options.get(
+            CONF_DEROGATION_HOURS, DEFAULT_DEROGATION_HOURS
+        )
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -419,6 +447,54 @@ class EnkiOptionsFlow(OptionsFlow):
                         CONF_TELEMETRY,
                         default=current_telemetry,
                     ): selector.BooleanSelector(),
+                    vol.Required(
+                        CONF_POLICY_TTL,
+                        default=policy_ttl,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_POLICY_TTL,
+                            max=MAX_POLICY_TTL,
+                            step=30,
+                            unit_of_measurement="s",
+                            mode=selector.NumberSelectorMode.BOX,
+                        ),
+                    ),
+                    vol.Required(
+                        CONF_OVERRIDE_TTL,
+                        default=override_ttl,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_OVERRIDE_TTL,
+                            max=MAX_OVERRIDE_TTL,
+                            step=10,
+                            unit_of_measurement="s",
+                            mode=selector.NumberSelectorMode.BOX,
+                        ),
+                    ),
+                    vol.Required(
+                        CONF_OPTIMISTIC_HOLD,
+                        default=optimistic_hold,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_OPTIMISTIC_HOLD,
+                            max=MAX_OPTIMISTIC_HOLD,
+                            step=5,
+                            unit_of_measurement="s",
+                            mode=selector.NumberSelectorMode.BOX,
+                        ),
+                    ),
+                    vol.Required(
+                        CONF_DEROGATION_HOURS,
+                        default=derogation_hours,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_DEROGATION_HOURS,
+                            max=MAX_DEROGATION_HOURS,
+                            step=1,
+                            unit_of_measurement="h",
+                            mode=selector.NumberSelectorMode.BOX,
+                        ),
+                    ),
                 }
             ),
         )
