@@ -430,9 +430,8 @@ A policy change moves the setpoint as well, so the patch carries both: `frost`
 pins it to the range minimum (7 °C on the measured model), `manual` brings back
 the last setpoint seen under `MANUAL` — the one the cloud restores, which no
 route exposes. A successful write then requests a refresh, because the same POST
-settles the override (`MANUAL` clears it) and the override read is cached for a
-minute. Without the setpoint patch the card advertised "Hors-gel 16,5 °C" until
-the next poll.
+may settle the override and the override read is cached for a minute. Without
+the setpoint patch the card advertised "Hors-gel 16,5 °C" until the next poll.
 
 The Enki app has no "Hors-gel" preset: its only frost control is the pilotage
 type, which is `FROST_PROTECTION` and maps to the `frost` preset. A 7 °C setpoint
