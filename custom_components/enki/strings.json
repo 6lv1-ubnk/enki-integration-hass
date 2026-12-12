@@ -83,6 +83,22 @@
       }
     }
   },
+  "services": {
+    "set_override_end_time": {
+      "name": "Set override end time",
+      "description": "Change the end time of an active thermostat setpoint override.",
+      "fields": {
+        "end_time": {
+          "name": "End time",
+          "description": "When the override should stop and the device resume its normal policy."
+        }
+      }
+    },
+    "cancel_override": {
+      "name": "Cancel override",
+      "description": "Cancel the active thermostat setpoint override and resume the normal policy."
+    }
+  },
   "entity": {
     "alarm_control_panel": {
       "security": {
@@ -228,6 +244,14 @@
       },
       "impulse_relay": {
         "name": "Trigger"
+      },
+      "cancel_override": {
+        "name": "Cancel override"
+      }
+    },
+    "datetime": {
+      "override_end": {
+        "name": "Override end"
       }
     },
     "binary_sensor": {
