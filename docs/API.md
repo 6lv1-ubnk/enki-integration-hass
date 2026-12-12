@@ -340,7 +340,7 @@ Gateway key: `ENKI_HEATING_CONTROLLER_API_KEY`. Headers: `Authorization`, `X-Gat
 | Method | Path | Notes |
 |--------|------|-------|
 | POST | `nodes/{nodeId}/policies` | `{"capabilityId": "change_water_heater_mode", "value": "CLEAN"}` → `204`, empty body |
-| GET | `override-commands/infos?capabilityIds=…&homeId=…&nodeId=…` | the app reads it before opening the mode sheet; not used |
+| GET | `override-commands/infos?capabilityIds=…&homeId=…&nodeId=…` | active override: read before a schedule setpoint to reuse its `endTime` |
 
 Every mode the app's sheet offers goes through the same route, only `value` changing (captured from app 2.27.0
 on an AD-HEWH3-1, [#285](https://github.com/cyrilcolinet/enki-integration-hass/issues/285)).
@@ -375,6 +375,28 @@ the old target-based rule.
 
 `policies/current` does not show an active command override; that is read from
 `override-commands/infos` (see the command-override section).
+
+Writing a setpoint follows the active policy:
+
+| Policy | Write |
+|--------|-------|
+| `MANUAL` | `POST policies` with `{"type": "MANUAL", "capabilityId": "change_thermostat_target_temperature", "value": …}` |
+| `FROST_PROTECTION` | Same payload; this leaves frost protection and turns the radiator on |
+| `OFF` | Same payload; this turns the radiator back on |
+| `INDIVIDUAL_SCHEDULE` / `COLLECTIVE_SCHEDULE` | `POST override-commands` with a `DEROGATION` |
+
+For a schedule, the integration reuses an active override's `endTime` so a
+setpoint change edits the value without extending the 24 h window. When no
+override is active, or its end time is already past, the POST creates a fresh
+24 h derogation.
+
+If `POST policies` answers 400, 404, 405 or 501, a `MANUAL` setpoint falls back
+to the command override. On `FROST_PROTECTION` or `OFF`, it logs a warning and
+does not create a ghost override: the device will not heat, and the caller is
+told the setpoint was not applied.
+
+`hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
+sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
 ## Consumption (api-enki-consumption-prod)
 

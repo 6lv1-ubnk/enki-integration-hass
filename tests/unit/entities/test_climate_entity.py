@@ -32,7 +32,8 @@ def _entity(reported: dict) -> EnkiThermostatClimate:
     coordinator.last_update_success = True
     coordinator.get_device_by_node = lambda node_id: device
     coordinator.update_cached_value = MagicMock()
-    coordinator.api.async_set_thermostat_target_temperature = AsyncMock()
+    coordinator.api.async_set_thermostat_target_temperature = AsyncMock(return_value=True)
+    coordinator.api.async_set_thermostat_policy = AsyncMock(return_value=True)
     return EnkiThermostatClimate(coordinator, device)
 
 
@@ -112,17 +113,58 @@ async def test_set_temperature_ignored_without_value() -> None:
 
 
 @pytest.mark.asyncio
-async def test_set_hvac_off_drops_to_frost() -> None:
-    e = _entity({"thermostat_target_temperature": 21.0})
+async def test_set_hvac_off_uses_off_policy() -> None:
+    e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 21.0})
+
     await e.async_set_hvac_mode(HVACMode.OFF)
-    # off → target set to the range minimum (7 °C default).
+
+    e.coordinator.api.async_set_thermostat_policy.assert_awaited_once_with(
+        "home-1", "node-1", "OFF"
+    )
+    e.coordinator.api.async_set_thermostat_target_temperature.assert_not_awaited()
+    e.coordinator.update_cached_value.assert_called_once_with("node-1", "heating_policy", "OFF")
+
+
+@pytest.mark.asyncio
+async def test_set_hvac_off_falls_back_to_frost_when_policy_unsupported() -> None:
+    e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 21.0})
+    e.coordinator.api.async_set_thermostat_policy.return_value = False
+
+    await e.async_set_hvac_mode(HVACMode.OFF)
+
     args = e.coordinator.api.async_set_thermostat_target_temperature.await_args.args
     assert args[2] == 7.0
 
 
 @pytest.mark.asyncio
-async def test_set_hvac_heat_from_off_sets_default_target() -> None:
-    e = _entity({"thermostat_target_temperature": 7.0})
+async def test_set_hvac_heat_uses_manual_policy() -> None:
+    e = _entity({"heating_policy": "OFF", "thermostat_target_temperature": 7.0})
+
     await e.async_set_hvac_mode(HVACMode.HEAT)
+
+    e.coordinator.api.async_set_thermostat_policy.assert_awaited_once_with(
+        "home-1", "node-1", "MANUAL"
+    )
+    e.coordinator.api.async_set_thermostat_target_temperature.assert_not_awaited()
+    e.coordinator.update_cached_value.assert_called_once_with("node-1", "heating_policy", "MANUAL")
+
+
+@pytest.mark.asyncio
+async def test_set_hvac_heat_falls_back_to_default_target() -> None:
+    e = _entity({"heating_policy": "OFF", "thermostat_target_temperature": 7.0})
+    e.coordinator.api.async_set_thermostat_policy.return_value = False
+
+    await e.async_set_hvac_mode(HVACMode.HEAT)
+
     args = e.coordinator.api.async_set_thermostat_target_temperature.await_args.args
     assert args[2] > 7.0
+
+
+@pytest.mark.asyncio
+async def test_set_temperature_does_not_cache_when_protective_policy_refuses() -> None:
+    e = _entity({"heating_policy": "FROST_PROTECTION", "thermostat_target_temperature": 7.0})
+    e.coordinator.api.async_set_thermostat_target_temperature.return_value = False
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 19.5})
+
+    e.coordinator.update_cached_value.assert_not_called()
