@@ -411,7 +411,9 @@ does not create a ghost override: the device will not heat, and the caller is
 told the setpoint was not applied.
 
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
-sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
+sends `{"type": "MANUAL"}` (which restores the last manual setpoint, and clears
+any active derogation — measured: the override is gone at +6 s). `off` leaves a
+derogation in place, which matters if `heat` is requested later.
 
 `POST policies` is sent with the `homeId` query parameter, like the other
 heating-controller routes. On a BE_ELHE_1 it is **not required**: policy changes
