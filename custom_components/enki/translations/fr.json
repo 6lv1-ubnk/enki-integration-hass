@@ -77,8 +77,12 @@
       "init": {
         "title": "Options Enki",
         "data": {
-          "scan_interval": "Intervalle de rafraîchissement (secondes)",
-          "telemetry": "M’avertir des appareils nouveaux ou non supportés (anonymisé ; lien GitHub pré-rempli, rien n’est envoyé sans votre clic)"
+          "scan_interval": "Intervalle de sondage (secondes)",
+          "telemetry": "Me prévenir des appareils nouveaux ou non reconnus (anonymisé ; lien GitHub pré-rempli, rien n'est envoyé sans ton clic)",
+          "policy_ttl": "Intervalle de relecture du planning (secondes)",
+          "override_ttl": "Intervalle de relecture de la dérogation (secondes)",
+          "optimistic_hold": "Secondes pendant lesquelles une commande reste affichée avant que le cloud puisse la contredire",
+          "derogation_hours": "Durée par défaut d'une dérogation (heures)"
         }
       }
     }

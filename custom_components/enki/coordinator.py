@@ -18,7 +18,19 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EnkiAPI
-from .const import CONF_REFRESH_TOKEN, DOMAIN, LOGGER
+from .const import (
+    CONF_DEROGATION_HOURS,
+    CONF_OPTIMISTIC_HOLD,
+    CONF_OVERRIDE_TTL,
+    CONF_POLICY_TTL,
+    CONF_REFRESH_TOKEN,
+    DEFAULT_DEROGATION_HOURS,
+    DEFAULT_OPTIMISTIC_HOLD,
+    DEFAULT_OVERRIDE_TTL,
+    DEFAULT_POLICY_TTL,
+    DOMAIN,
+    LOGGER,
+)
 from .domain.models import EnkiDevice
 from .exceptions import EnkiAuthError, EnkiConnectionError
 from .migration import resolve_scan_interval
@@ -28,7 +40,9 @@ from .telemetry import EnkiTelemetryReporter
 # How long an optimistic value stays authoritative against the cloud. The Enki
 # cloud can take ~30 s to reflect a command, so a poll inside that window still
 # returns the pre-command state; holding a bit past that keeps HA from reverting
-# an optimistic change before the cloud catches up (issue #111).
+# an optimistic change before the cloud catches up (issue #111). The default is
+# also the class attribute, so a coordinator built through __new__ in tests still
+# finds one; the options flow overrides it per instance.
 _OPTIMISTIC_HOLD_SECONDS = 45.0
 
 
@@ -73,6 +87,10 @@ def _override_apply(device: EnkiDevice, path: tuple, value: Any) -> None:
 class EnkiCoordinator(DataUpdateCoordinator[list[EnkiDevice]]):
     """Poll Enki cloud and expose device snapshots to platforms."""
 
+    # Overridden from entry.options in __init__; the class value keeps a
+    # coordinator built through __new__ (test doubles) usable.
+    _optimistic_hold: float = _OPTIMISTIC_HOLD_SECONDS
+
     config_entry: ConfigEntry
 
     def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
@@ -84,10 +102,19 @@ class EnkiCoordinator(DataUpdateCoordinator[list[EnkiDevice]]):
         # node_id -> {endpoint: power} captured before a fan start, restored on stop
         # to mirror the Cadix pre-fan light configuration optimistically (#106).
         self._fan_light_restore: dict[str, dict[int, str | None]] = {}
+        hold = config_entry.options.get(CONF_OPTIMISTIC_HOLD, DEFAULT_OPTIMISTIC_HOLD)
+        self._optimistic_hold = (
+            float(hold) if isinstance(hold, (int, float)) else float(DEFAULT_OPTIMISTIC_HOLD)
+        )
         self.api = EnkiAPI(
             config_entry.data[CONF_USERNAME],
             config_entry.data.get(CONF_PASSWORD),
             refresh_token=config_entry.data.get(CONF_REFRESH_TOKEN),
+            policy_ttl=config_entry.options.get(CONF_POLICY_TTL, DEFAULT_POLICY_TTL),
+            override_ttl=config_entry.options.get(CONF_OVERRIDE_TTL, DEFAULT_OVERRIDE_TTL),
+            derogation_hours=config_entry.options.get(
+                CONF_DEROGATION_HOURS, DEFAULT_DEROGATION_HOURS
+            ),
         )
         # What the entry's options looked like when this coordinator was built, so
         # a data-only rewrite, a rotated refresh token, is not read as a settings
@@ -286,7 +313,7 @@ class EnkiCoordinator(DataUpdateCoordinator[list[EnkiDevice]]):
         value: Any,
         hold_seconds: float | None = None,
     ) -> None:
-        hold = _OPTIMISTIC_HOLD_SECONDS if hold_seconds is None else hold_seconds
+        hold = self._optimistic_hold if hold_seconds is None else hold_seconds
         self._overrides.setdefault(node_id, {})[path] = (
             value,
             time.monotonic() + hold,

@@ -78,7 +78,11 @@
         "title": "Enki options",
         "data": {
           "scan_interval": "Polling interval (seconds)",
-          "telemetry": "Notify me about new or unsupported devices (anonymized; pre-filled GitHub link only, nothing sent without your click)"
+          "telemetry": "Notify me about new or unsupported devices (anonymized; pre-filled GitHub link only, nothing sent without your click)",
+          "policy_ttl": "Planning re-read interval (seconds)",
+          "override_ttl": "Derogation re-read interval (seconds)",
+          "optimistic_hold": "Seconds a command stays displayed before the cloud can contradict it",
+          "derogation_hours": "Default derogation length (hours)"
         }
       }
     }

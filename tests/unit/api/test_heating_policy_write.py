@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -97,6 +98,29 @@ async def test_schedule_ignores_a_past_override_end_time() -> None:
     assert isinstance(end_time, str)
     assert end_time != "2020-01-01T00:00:00Z"
     assert api._thermostat_override_cache["node-1"][1]["endTime"] == end_time
+
+
+@pytest.mark.asyncio
+async def test_the_derogation_length_comes_from_the_options() -> None:
+    api, http = _api("INDIVIDUAL_SCHEDULE")
+    api._derogation_hours = 3
+
+    await api.async_set_thermostat_target_temperature("home-1", "node-1", 19.5)
+
+    end_time = http.create_thermostat_setpoint_override.await_args.kwargs["end_time"]
+    delta = datetime.fromisoformat(end_time.replace("Z", "+00:00")) - datetime.now(UTC)
+    assert timedelta(hours=2, minutes=55) < delta < timedelta(hours=3, minutes=5)
+
+
+@pytest.mark.asyncio
+async def test_the_policy_ttl_comes_from_the_options() -> None:
+    api, http = _api("MANUAL")
+    api._policy_ttl = 0
+
+    await api.async_get_heating_policy("home-1", "node-1")
+    await api.async_get_heating_policy("home-1", "node-1")
+
+    assert http.get_current_policy.await_count == 2
 
 
 @pytest.mark.asyncio
