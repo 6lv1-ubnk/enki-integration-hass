@@ -13,6 +13,7 @@ from homeassistant.components.climate.const import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
@@ -99,11 +100,19 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
     def preset_modes(self) -> list[str] | None:
         # Only expose presets once policies/current has answered: a model that
         # speaks thermostat-prod has no policy to write.
-        return ["manual", "frost"] if self._device.reported.heating_policy else None
+        #
+        # `schedule` is listed so the card shows the planning and its target
+        # instead of a blank preset. It is not writable: the cloud answers 400
+        # (errorReason 214bb0_10004) on a bare INDIVIDUAL_SCHEDULE policy, and
+        # the app switches plans through the schedule endpoints, not the policy
+        # one. Selecting it says so rather than failing silently.
+        return ["schedule", "manual", "frost"] if self._device.reported.heating_policy else None
 
     @property
     def preset_mode(self) -> str | None:
         policy = self._device.reported.heating_policy
+        if policy in SCHEDULE_POLICIES:
+            return "schedule"
         if policy == POLICY_FROST:
             return "frost"
         if policy == POLICY_MANUAL:
@@ -206,6 +215,15 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                 )
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
+        if preset_mode == "schedule":
+            # Probed on a BE_ELHE_1: the policy route answers 400 /
+            # 214bb0_10004 for a bare INDIVIDUAL_SCHEDULE, and the app switches
+            # plans through the schedule endpoints, not the policy one. Refuse
+            # here instead of posting a request the cloud rejects.
+            raise HomeAssistantError(
+                "The Enki app owns the planning: choose “Planning” under "
+                "Type de pilotage in the app. Home Assistant can only read it."
+            )
         if preset_mode == "manual":
             policy_type = POLICY_MANUAL
         elif preset_mode == "frost":
