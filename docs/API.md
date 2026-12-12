@@ -421,6 +421,11 @@ instead of a blank preset. It is not writable: a bare `{"type":
 plans through the schedule endpoints, not this one. Selecting the preset in Home
 Assistant raises an error that says to use the app.
 
+`manual` and `frost` patch the cached policy before the POST, the way setpoint
+writes do, so the card flips on the click instead of after the cloud round trip.
+The write is undone and the caller gets an error when the POST raises or comes
+back unapplied: an optimistic preset never survives a refused policy.
+
 The Enki app has no "Hors-gel" preset: its only frost control is the pilotage
 type, which is `FROST_PROTECTION` and maps to the `frost` preset. A 7 °C setpoint
 is not a policy — it leaves `MANUAL` or the running schedule in place, and Home

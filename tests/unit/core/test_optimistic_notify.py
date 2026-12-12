@@ -5,9 +5,11 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from enki.climate import EnkiThermostatClimate
 from enki.coordinator import EnkiCoordinator
 from enki.domain.models import EnkiDevice
 from enki.light import EnkiFanLightEntity
+from homeassistant.exceptions import HomeAssistantError
 
 
 def _cadix() -> EnkiDevice:
@@ -62,3 +64,61 @@ async def test_the_refresh_reaches_home_assistant_before_the_command_returns() -
     await light.async_turn_off()
 
     assert seen_during_call == [1], "Home Assistant was told only after the command returned"
+
+
+def _thermostat() -> EnkiDevice:
+    return EnkiDevice(
+        home_id="home-1",
+        device_id="dev-1",
+        node_id="node-1",
+        device_name="Radiateur",
+        device_type="heaters_and_pilot_wires",
+        is_enabled=True,
+        state="ACTIVE",
+        capabilities=["change_thermostat_target_temperature"],
+        last_reported_value={
+            "heating_policy": "MANUAL",
+            "thermostat_target_temperature": 19.0,
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_preset_reaches_home_assistant_before_the_policy_write_returns() -> None:
+    """Selecting a preset flips the card on the click, not after the round trip."""
+    device = _thermostat()
+    refreshes: list = []
+    coordinator = _coordinator(device, refreshes)
+    seen_during_call: list[int] = []
+
+    async def slow_policy(*args, **kwargs):
+        seen_during_call.append(len(refreshes))
+        return True
+
+    coordinator.api.async_set_thermostat_policy = slow_policy
+    entity = EnkiThermostatClimate(coordinator, device)
+
+    await entity.async_set_preset_mode("frost")
+
+    assert seen_during_call == [1], "Home Assistant was told only after the command returned"
+    assert device.reported.heating_policy == "FROST_PROTECTION"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_policy_write_puts_the_previous_preset_back() -> None:
+    """An unapplied 400 must not leave a preset the radiator does not hold."""
+    device = _thermostat()
+    refreshes: list = []
+    coordinator = _coordinator(device, refreshes)
+
+    async def refused_policy(*args, **kwargs):
+        return False
+
+    coordinator.api.async_set_thermostat_policy = refused_policy
+    entity = EnkiThermostatClimate(coordinator, device)
+
+    with pytest.raises(HomeAssistantError):
+        await entity.async_set_preset_mode("frost")
+
+    assert device.reported.heating_policy == "MANUAL"
+    assert len(refreshes) == 2, "the rollback must re-render the card"
