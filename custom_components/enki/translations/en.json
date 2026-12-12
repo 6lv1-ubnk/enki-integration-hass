@@ -440,6 +440,7 @@
         "state_attributes": {
           "preset_mode": {
             "state": {
+              "schedule": "Schedule",
               "manual": "Manual",
               "frost": "Frost protection"
             }

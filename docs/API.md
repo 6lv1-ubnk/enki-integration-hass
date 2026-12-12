@@ -398,12 +398,33 @@ told the setpoint was not applied.
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
-Once `policies/current` has answered, the thermostat also exposes `preset_mode`
-`manual` / `frost`. Selecting `frost` sends `{"type": "FROST_PROTECTION"}`;
-`manual` sends `{"type": "MANUAL"}`. The Enki app's "Hors-gel" preset is only a
-7 °C setpoint under the current policy; the policy itself is under **Type de
-pilotage → Changer**. Use that control, or HA's frost preset, to change the
-policy.
+`POST policies` needs the `homeId` query parameter. Without it the cloud answers
+2xx but does not apply the policy: on a radiator in `INDIVIDUAL_SCHEDULE`, a bare
+`{"type": "FROST_PROTECTION"}` left the policy untouched. With `?homeId=…` the
+policy changes, as read back from `policies/current`. A 2xx on this route is not
+proof of application.
+
+Once `policies/current` has answered, the thermostat exposes three presets:
+
+| Preset | Policy it stands for | Write |
+|--------|----------------------|-------|
+| `schedule` | `INDIVIDUAL_SCHEDULE` / `COLLECTIVE_SCHEDULE` | none, read-only |
+| `manual` | `MANUAL` | `{"type": "MANUAL"}` |
+| `frost` | `FROST_PROTECTION` | `{"type": "FROST_PROTECTION"}` |
+
+`schedule` is listed so the card shows "Planning" — with the planning setpoint,
+which `policies/current` returns as the target, 19 °C in the sample above —
+instead of a blank preset. It is not writable: a bare `{"type":
+"INDIVIDUAL_SCHEDULE"}` answers `400` with `{"errorCode":"Bad Request",
+"errorReason":"214bb0_10004"}`, with or without `enabled` / `configuration`, and
+`GET policies` on that node carries no schedule id to send. The app switches
+plans through the schedule endpoints, not this one. Selecting the preset in Home
+Assistant raises an error that says to use the app.
+
+The Enki app has no "Hors-gel" preset: its only frost control is the pilotage
+type, which is `FROST_PROTECTION` and maps to the `frost` preset. A 7 °C setpoint
+is not a policy — it leaves `MANUAL` or the running schedule in place, and Home
+Assistant reports that policy unchanged.
 
 ## Command override (api-enki-command-override-prod)
 
