@@ -52,6 +52,9 @@ from .videophone_signaling import VideophoneLiveSession
 
 _DISCOVERY_CONCURRENCY = 8
 _CAMERA_SETTINGS_TTL_SECONDS = 300.0
+# policies/current can carry a full week of schedule (~5 KB). A five-minute cache
+# keeps the poll light; a write forces a fresh read.
+_HEATING_POLICY_TTL_SECONDS = 300.0
 # The consumption history moves by the day, so re-reading it every poll would
 # only spend requests. An hour keeps the month's running total fresh enough.
 _ENERGY_HISTORY_TTL_SECONDS = 3600.0
@@ -95,6 +98,8 @@ class EnkiAPI:
         self._camera_settings_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         # node_id -> (monotonic time, parsed month-to-date energy) (#270).
         self._energy_history_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        # node_id -> (monotonic time, heating-controller policy).
+        self._heating_policy_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._node_fingerprints: dict[str, str] = {}
         self._profile_read_errors: dict[str, dict[str, str]] = {}
         self._profile_read_reports: dict[str, dict[str, dict[str, Any]]] = {}
@@ -618,6 +623,13 @@ class EnkiAPI:
             state.setdefault("power_production", device.power_production)
 
         await self._append_capability_states(http, home_id, node_id, profile, state)
+
+        if profile.supports_thermostat:
+            policy = await self.async_get_heating_policy(home_id, node_id)
+            policy_type = policy.get("type")
+            if isinstance(policy_type, str):
+                state["heating_policy"] = policy_type
+
         return state
 
     async def _append_capability_states(
@@ -1187,6 +1199,31 @@ class EnkiAPI:
         http = await self._get_http()
         await http.change_airconditioner_state(home_id, node_id, payload)
         return payload
+
+    async def async_get_heating_policy(
+        self,
+        home_id: str,
+        node_id: str,
+        *,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Active heating-controller policy, cached; last known value on failure."""
+        now = time.monotonic()
+        cached = self._heating_policy_cache.get(node_id)
+        if not force and cached is not None and now - cached[0] < _HEATING_POLICY_TTL_SECONDS:
+            return cached[1]
+
+        http = await self._get_http()
+        try:
+            policy = await http.get_current_policy(home_id, node_id)
+        except (EnkiConnectionError, aiohttp.ClientError, TimeoutError) as err:
+            LOGGER.debug("Heating policy unreadable for node %s: %s", node_id, err)
+            return cached[1] if cached else {}
+        if not isinstance(policy, dict) or not policy:
+            return cached[1] if cached else {}
+
+        self._heating_policy_cache[node_id] = (now, policy)
+        return policy
 
     async def async_set_thermostat_target_temperature(
         self,
