@@ -238,16 +238,24 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
             policy_type = POLICY_FROST
         else:
             return
-        if await self.coordinator.api.async_set_thermostat_policy(
-            self._device.home_id,
-            self._device.node_id,
-            policy_type,
-        ):
+
+        # Patch the cache first so the card flips on the click rather than after
+        # the cloud round trip, which lasts seconds. The block puts the previous
+        # policy back when the write raises or comes back unapplied, so a 400
+        # never leaves a preset the radiator does not hold.
+        with self.coordinator.optimistic(self.node_id):
             self.coordinator.update_cached_value(
                 self.node_id,
                 "heating_policy",
                 policy_type,
             )
+            applied = await self.coordinator.api.async_set_thermostat_policy(
+                self._device.home_id,
+                self._device.node_id,
+                policy_type,
+            )
+            if not applied:
+                raise HomeAssistantError(f"The Enki cloud did not apply the {preset_mode} preset")
 
 
 class EnkiAirConditionerClimate(EnkiEntity, ClimateEntity):
