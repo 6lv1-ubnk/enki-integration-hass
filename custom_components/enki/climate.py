@@ -174,8 +174,8 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                     "heating_policy",
                     POLICY_OFF,
                 )
-                # The policy write settles the override too; re-read now rather
-                # than after the poll.
+                # The policy write may leave the override behind or settle it;
+                # re-read now rather than after the poll.
                 self.coordinator.async_request_refresh()
                 return
             await self.async_set_temperature(**{ATTR_TEMPERATURE: self._off_temperature})
@@ -273,8 +273,8 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                 raise HomeAssistantError(f"The Enki cloud did not apply the {preset_mode} preset")
 
         # Reconcile straight away instead of waiting out the 30 s poll: the
-        # policy write also settles the override (MANUAL clears it), which the
-        # override read caches for a minute.
+        # policy change moves the setpoint and may settle the override, which
+        # the override read caches for a minute.
         self.coordinator.async_request_refresh()
 
 
