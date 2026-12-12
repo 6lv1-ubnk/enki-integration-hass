@@ -259,9 +259,13 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
 
         # Remember the setpoint a policy change is about to take away: the cloud
         # restores it when MANUAL comes back, and nothing exposes it meanwhile.
+        # The range minimum is not a manual setpoint: it is the value a frost
+        # policy pins, and the card can still be showing it when MANUAL is
+        # selected. Remembering it made every later manual press predict 7 °C
+        # until the next poll put the real setpoint back (seen on a BE_ELHE_1).
         if self._device.reported.heating_policy == POLICY_MANUAL:
             target = self.native_target_temperature
-            if target is not None:
+            if target is not None and target > self._off_temperature:
                 self._last_manual_target = float(target)
 
         # Patch policy *and* setpoint before awaiting: the cloud moves both on a
