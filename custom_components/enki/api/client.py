@@ -34,12 +34,18 @@ from ..domain.security import (
 from ..domain.videophone import parse_videophone_events, parse_videophone_state
 from ..exceptions import EnkiApiNotFoundError, EnkiConnectionError
 from ..lib.bff import parse_bff_power
+from ..lib.command_override import THERMOSTAT_SETPOINT_CAPABILITY
 from ..lib.conversion import (
     direction_to_enki_rotation,
     enki_rotation_to_direction,
     merge_light_state_payload,
 )
 from ..lib.enki_scope import device_in_enki_scope
+from ..lib.heating import (
+    POLICY_FROST,
+    POLICY_MANUAL,
+    POLICY_OFF,
+)
 from ..lib.production import parse_production_value
 from ..lib.shutter import normalize_shutter_position
 from .auth import EnkiAuthSession
@@ -58,6 +64,21 @@ _HEATING_POLICY_TTL_SECONDS = 300.0
 # The consumption history moves by the day, so re-reading it every poll would
 # only spend requests. An hour keeps the month's running total fresh enough.
 _ENERGY_HISTORY_TTL_SECONDS = 3600.0
+# A policy POST that the cloud or the model refuses: fall back instead of failing.
+_POLICY_UNSUPPORTED_STATUSES = frozenset({400, 404, 405, 501})
+
+
+def _future_end_time(value: Any) -> str | None:
+    """Return an ISO end time only when it is still in the future."""
+    if not isinstance(value, str):
+        return None
+    try:
+        end = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=UTC)
+    return value if end > datetime.now(UTC) else None
 
 
 def _referentiel_model(node_info: dict[str, Any], device_info: dict[str, Any]) -> str | None:
@@ -1225,20 +1246,122 @@ class EnkiAPI:
         self._heating_policy_cache[node_id] = (now, policy)
         return policy
 
+    async def async_get_thermostat_override(self, home_id: str, node_id: str) -> dict[str, Any]:
+        """Active command override for the thermostat setpoint ({} when none)."""
+        http = await self._get_http()
+        try:
+            data = await http.get_override_info(home_id, node_id)
+        except (EnkiConnectionError, aiohttp.ClientError, TimeoutError) as err:
+            LOGGER.debug("Thermostat override unreadable for node %s: %s", node_id, err)
+            return {}
+
+        features = data.get("additionalFeatures") if isinstance(data, dict) else None
+        override = features.get("commandOverride") if isinstance(features, dict) else None
+        current = override.get("current") if isinstance(override, dict) else None
+        return current if isinstance(current, dict) else {}
+
+    def _remember_heating_policy(
+        self,
+        node_id: str,
+        policy_type: str,
+        *,
+        capability: str | None = None,
+        value: Any = None,
+    ) -> None:
+        """Cache the policy we just wrote, so the next state write reflects it."""
+        policy: dict[str, Any] = {"type": policy_type}
+        if capability is not None:
+            policy["state"] = {"capabilityId": capability, "value": value}
+        self._heating_policy_cache[node_id] = (time.monotonic(), policy)
+
+    async def async_set_thermostat_policy(
+        self,
+        home_id: str,
+        node_id: str,
+        policy_type: str,
+    ) -> bool:
+        """Set a bare heating policy; False when the policy route is unsupported."""
+        http = await self._get_http()
+        try:
+            await http.post_policy(home_id, node_id, None, policy_type=policy_type)
+        except EnkiConnectionError as err:
+            if err.status not in _POLICY_UNSUPPORTED_STATUSES:
+                raise
+            LOGGER.debug(
+                "Heating policy %s unavailable for node %s: %s",
+                policy_type,
+                node_id,
+                err,
+            )
+            return False
+        self._remember_heating_policy(node_id, policy_type)
+        return True
+
     async def async_set_thermostat_target_temperature(
         self,
         home_id: str,
         node_id: str,
         temperature: float,
-    ) -> None:
+    ) -> bool:
         """Set radiator / thermostat target temperature (°C).
 
-        Enki APK 2.25.1 uses command-override (DEROGATION) rather than a direct
-        thermostat-prod POST for this capability, see issue #48.
+        The policy route writes a permanent setpoint for MANUAL, and leaves
+        FROST_PROTECTION or OFF. Schedules keep the command-override route: a
+        DEROGATION is bounded and the device returns to its program. Returns
+        False only when a protective policy could not be left.
         """
         http = await self._get_http()
+        policy = await self.async_get_heating_policy(home_id, node_id, force=True)
+        policy_type = policy.get("type")
+
+        if policy_type in {POLICY_MANUAL, POLICY_FROST, POLICY_OFF}:
+            try:
+                await http.post_policy(
+                    home_id,
+                    node_id,
+                    THERMOSTAT_SETPOINT_CAPABILITY,
+                    temperature,
+                    policy_type=POLICY_MANUAL,
+                )
+            except EnkiConnectionError as err:
+                if err.status not in _POLICY_UNSUPPORTED_STATUSES:
+                    raise
+                if policy_type in {POLICY_FROST, POLICY_OFF}:
+                    LOGGER.warning(
+                        "Heating policy setpoint unavailable (%s); %s keeps the "
+                        "radiator at its own setpoint",
+                        err,
+                        policy_type,
+                    )
+                    return False
+                LOGGER.debug(
+                    "Heating policy setpoint unavailable (%s), trying command-override",
+                    err,
+                )
+            else:
+                self._remember_heating_policy(
+                    node_id,
+                    POLICY_MANUAL,
+                    capability=THERMOSTAT_SETPOINT_CAPABILITY,
+                    value=temperature,
+                )
+                if policy_type in {POLICY_FROST, POLICY_OFF}:
+                    LOGGER.info(
+                        "Leaving %s for MANUAL at %.1f °C",
+                        policy_type,
+                        temperature,
+                    )
+                return True
+
+        override = await self.async_get_thermostat_override(home_id, node_id)
+        end_time = _future_end_time(override.get("endTime"))
         try:
-            await http.create_thermostat_setpoint_override(home_id, node_id, temperature)
+            await http.create_thermostat_setpoint_override(
+                home_id,
+                node_id,
+                temperature,
+                end_time=end_time,
+            )
         except EnkiConnectionError as err:
             if err.status not in {404, 405, 501}:
                 raise
@@ -1253,6 +1376,7 @@ class EnkiAPI:
                 "change_thermostat_target_temperature",
                 temperature,
             )
+        return True
 
     async def async_set_light_power(self, home_id: str, node_id: str, on: bool) -> None:
         """Turn the ESDK fan light kit on or off (lighting API)."""
