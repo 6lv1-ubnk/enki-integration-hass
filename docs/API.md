@@ -354,6 +354,28 @@ What the heater does with it, seen on that unit:
 - Writing a setpoint does not change the mode.
 - `check-water-heater-mode` followed a write 1.5 to 4 minutes later.
 
+### Thermostat policies
+
+A radiator's active policy is read from `GET nodes/{nodeId}/policies/current`:
+
+```json
+{"type": "MANUAL", "state": {"capabilityId": "change_thermostat_target_temperature", "value": 19.5}}
+```
+
+`type` is one of `OFF`, `FROST_PROTECTION`, `MANUAL`, `INDIVIDUAL_SCHEDULE` or
+`COLLECTIVE_SCHEDULE`. The two schedule values are distinct on the wire; the
+integration currently treats them the same. `state` carries the current
+capability value for `MANUAL`; a schedule response also carries the week, so the
+integration caches the read for five minutes instead of polling it every 30 s.
+
+`type` drives the `climate` entity's `hvac_mode`: `OFF` is `off`; `MANUAL`,
+`FROST_PROTECTION` and both schedules are `heat`. The raw value stays available
+as the `heating_policy` attribute. A missing or unreadable policy falls back to
+the old target-based rule.
+
+`policies/current` does not show an active command override; that is read from
+`override-commands/infos` (see the command-override section).
+
 ## Consumption (api-enki-consumption-prod)
 
 Base: `https://enki.api.devportal.adeo.cloud/api-enki-consumption-prod/v1/consumption`
