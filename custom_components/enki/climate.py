@@ -209,6 +209,10 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
+        # Leaving FROST_PROTECTION or OFF for a setpoint writes MANUAL, and the
+        # card must not keep advertising the protective policy next to the new
+        # value: patch the policy the write is about to install.
+        policy_before = self._device.reported.heating_policy
         with self.coordinator.optimistic(self.node_id):
             applied = await self.coordinator.api.async_set_thermostat_target_temperature(
                 self._device.home_id,
@@ -221,6 +225,12 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                     "thermostat_target_temperature",
                     float(temperature),
                 )
+                if policy_before in {POLICY_FROST, POLICY_OFF}:
+                    self.coordinator.update_cached_value(
+                        self.node_id,
+                        "heating_policy",
+                        POLICY_MANUAL,
+                    )
         if applied:
             # The write reads the policy to pick its route (policy or
             # derogation) and may have just created an override, so the entity
