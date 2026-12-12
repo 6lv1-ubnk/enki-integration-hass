@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from enki.climate import EnkiThermostatClimate
 from enki.domain.models import EnkiDevice
-from homeassistant.components.climate.const import HVACAction, HVACMode
+from homeassistant.components.climate.const import (
+    ClimateEntityFeature,
+    HVACAction,
+    HVACMode,
+)
 from homeassistant.const import ATTR_TEMPERATURE
 
 
@@ -78,6 +82,57 @@ def test_hvac_mode_from_schedule_policy_is_heat(policy: str) -> None:
         _entity({"heating_policy": policy, "thermostat_target_temperature": 7.0}).hvac_mode
         == HVACMode.HEAT
     )
+
+
+def test_preset_modes_are_exposed_only_with_a_policy() -> None:
+    assert _entity({"heating_policy": "MANUAL"}).preset_modes == ["manual", "frost"]
+    assert _entity({}).preset_modes is None
+
+
+def test_supported_features_gate_the_preset_mode() -> None:
+    assert (
+        _entity({"heating_policy": "MANUAL"}).supported_features & ClimateEntityFeature.PRESET_MODE
+    )
+    assert not (_entity({}).supported_features & ClimateEntityFeature.PRESET_MODE)
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected"),
+    [
+        ("MANUAL", "manual"),
+        ("FROST_PROTECTION", "frost"),
+        ("OFF", None),
+        ("INDIVIDUAL_SCHEDULE", None),
+    ],
+)
+def test_preset_mode_maps_the_policy(policy: str, expected: str | None) -> None:
+    assert _entity({"heating_policy": policy}).preset_mode == expected
+
+
+@pytest.mark.asyncio
+async def test_set_preset_frost_writes_the_frost_policy() -> None:
+    e = _entity({"heating_policy": "MANUAL"})
+
+    await e.async_set_preset_mode("frost")
+
+    e.coordinator.api.async_set_thermostat_policy.assert_awaited_once_with(
+        "home-1", "node-1", "FROST_PROTECTION"
+    )
+    e.coordinator.update_cached_value.assert_called_once_with(
+        "node-1", "heating_policy", "FROST_PROTECTION"
+    )
+
+
+@pytest.mark.asyncio
+async def test_set_preset_manual_writes_the_manual_policy() -> None:
+    e = _entity({"heating_policy": "FROST_PROTECTION"})
+
+    await e.async_set_preset_mode("manual")
+
+    e.coordinator.api.async_set_thermostat_policy.assert_awaited_once_with(
+        "home-1", "node-1", "MANUAL"
+    )
+    e.coordinator.update_cached_value.assert_called_once_with("node-1", "heating_policy", "MANUAL")
 
 
 def test_extra_state_attributes_reports_the_raw_policy() -> None:

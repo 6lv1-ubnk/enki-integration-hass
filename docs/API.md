@@ -398,6 +398,13 @@ told the setpoint was not applied.
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
+Once `policies/current` has answered, the thermostat also exposes `preset_mode`
+`manual` / `frost`. Selecting `frost` sends `{"type": "FROST_PROTECTION"}`;
+`manual` sends `{"type": "MANUAL"}`. The Enki app's "Hors-gel" preset is only a
+7 °C setpoint under the current policy; the policy itself is under **Type de
+pilotage → Changer**. Use that control, or HA's frost preset, to change the
+policy.
+
 ## Command override (api-enki-command-override-prod)
 
 Base: `https://enki.api.devportal.adeo.cloud/api-enki-command-override-prod/v1`
