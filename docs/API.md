@@ -413,17 +413,16 @@ told the setpoint was not applied.
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
-`POST policies` takes the `homeId` query parameter. On the only setup measured so
-far — one account, one home, one Bestherm Lucca 2 (`BE_ELHE_1`) — leaving it out
-meant the cloud answered 2xx and changed nothing: a bare
-`{"type": "FROST_PROTECTION"}` on a radiator in `INDIVIDUAL_SCHEDULE` left
-`policies/current` untouched, and the same body with `?homeId=…` changed the
-policy on the next read. The `homeId` header was sent either way, so it is not
-what made the write apply.
+`POST policies` is sent with the `homeId` query parameter, like the other
+heating-controller routes, but that parameter is not what makes the write apply.
+Six writes — `MANUAL` to `FROST_PROTECTION`, back to `MANUAL`, and a setpoint
+under `MANUAL` — applied with `?homeId` absent, read back at +5 s and +35 s. An
+earlier write that changed nothing, and which we had blamed on the missing
+parameter, was sent while a **setpoint override was active**; the app greys its
+"Type de pilotage" button in that same state. Whether an active override is what
+blocks a policy write is the open question, not measured yet.
 
-Whether the parameter is mandatory, or only disambiguates an account with several
-homes, is not known: with a single home it may be redundant. Sending it costs
-nothing. What does not depend on that answer: a 2xx on this route is not proof of
+What does not depend on any of this: a 2xx on this route is not proof of
 application, so read `policies/current` back.
 
 Once `policies/current` has answered, the thermostat exposes three presets:
