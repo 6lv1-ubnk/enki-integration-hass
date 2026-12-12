@@ -56,6 +56,39 @@ def test_init_wires_api_and_state() -> None:
     assert coordinator._fan_light_restore == {}
 
 
+def _coordinator_with(options: dict) -> EnkiCoordinator:
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.data = {"username": "user@example.com", "password": "secret"}
+    entry.options = options
+    return EnkiCoordinator(hass, entry)
+
+
+def test_the_thermostat_timings_come_from_the_options() -> None:
+    coordinator = _coordinator_with(
+        {
+            "policy_ttl": 120,
+            "override_ttl": 30,
+            "optimistic_hold": 20,
+            "derogation_hours": 8,
+        }
+    )
+
+    assert coordinator._optimistic_hold == 20
+    assert coordinator.api._policy_ttl == 120
+    assert coordinator.api._override_ttl == 30
+    assert coordinator.api._derogation_hours == 8
+
+
+def test_the_thermostat_timings_fall_back_to_the_probed_defaults() -> None:
+    coordinator = _coordinator_with({})
+
+    assert coordinator._optimistic_hold == 45
+    assert coordinator.api._policy_ttl == 300
+    assert coordinator.api._override_ttl == 60
+    assert coordinator.api._derogation_hours == 24
+
+
 @pytest.mark.asyncio
 async def test_update_data_success_returns_devices() -> None:
     coordinator = _make_coordinator()
