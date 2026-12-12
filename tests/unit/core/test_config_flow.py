@@ -129,7 +129,16 @@ async def test_options_flow_saves_interval_and_telemetry() -> None:
     entry.options = {"scan_interval": 30, "telemetry": False}
     options = EnkiOptionsFlow(entry)
     options.async_create_entry = MagicMock(return_value={"type": "create_entry"})
-    await options.async_step_init({"scan_interval": 60, "telemetry": True})
+    await options.async_step_init(
+        {
+            "scan_interval": 60,
+            "telemetry": True,
+            "policy_ttl": 300,
+            "override_ttl": 60,
+            "optimistic_hold": 45,
+            "derogation_hours": 24,
+        }
+    )
     saved = options.async_create_entry.call_args.kwargs["data"]
     assert saved["scan_interval"] == 60
     assert saved["telemetry"] is True
@@ -143,3 +152,40 @@ async def test_options_flow_shows_form_without_input() -> None:
     options.async_show_form = MagicMock(return_value={"type": "form"})
     await options.async_step_init()
     assert options.async_show_form.call_args.kwargs["step_id"] == "init"
+
+
+@pytest.mark.asyncio
+async def test_options_flow_asks_for_the_thermostat_timings() -> None:
+    entry = MagicMock()
+    entry.options = {}
+    options = EnkiOptionsFlow(entry)
+    options.async_show_form = MagicMock(return_value={"type": "form"})
+    await options.async_step_init()
+
+    schema = options.async_show_form.call_args.kwargs["data_schema"]
+    keys = {str(key) for key in schema}
+    assert {"policy_ttl", "override_ttl", "optimistic_hold", "derogation_hours"} <= keys
+
+
+@pytest.mark.asyncio
+async def test_options_flow_saves_the_thermostat_timings() -> None:
+    entry = MagicMock()
+    entry.options = {}
+    options = EnkiOptionsFlow(entry)
+    options.async_create_entry = MagicMock(return_value={"type": "create_entry"})
+    await options.async_step_init(
+        {
+            "scan_interval": 30,
+            "telemetry": False,
+            "policy_ttl": 120,
+            "override_ttl": 30,
+            "optimistic_hold": 20,
+            "derogation_hours": 8,
+        }
+    )
+
+    saved = options.async_create_entry.call_args.kwargs["data"]
+    assert saved["policy_ttl"] == 120
+    assert saved["override_ttl"] == 30
+    assert saved["optimistic_hold"] == 20
+    assert saved["derogation_hours"] == 8

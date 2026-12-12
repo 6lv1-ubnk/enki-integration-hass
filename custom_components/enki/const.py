@@ -10,6 +10,13 @@ NAME = "Enki"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_TELEMETRY = "telemetry"
 CONF_TELEMETRY_ONBOARDING = "telemetry_onboarding_shown"
+# Thermostat timings, exposed in the options flow: the read windows are a
+# trade-off between freshness and traffic, and only the installer knows which
+# side matters on their account.
+CONF_POLICY_TTL = "policy_ttl"
+CONF_OVERRIDE_TTL = "override_ttl"
+CONF_OPTIMISTIC_HOLD = "optimistic_hold"
+CONF_DEROGATION_HOURS = "derogation_hours"
 # An account that signs in with Google or Apple has no password in the Enki realm,
 # so its entry stores the refresh token as its credential instead (#325).
 CONF_REFRESH_TOKEN = "refresh_token"
@@ -18,6 +25,26 @@ CONF_AUTH_PROVIDER = "auth_provider"
 DEFAULT_SCAN_INTERVAL = 30
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 300
+
+# Defaults match the values the hardware probes settled on; the bounds keep a
+# user from turning the cache off or from hammering the cloud.
+DEFAULT_POLICY_TTL = 300
+MIN_POLICY_TTL = 30
+MAX_POLICY_TTL = 900
+
+DEFAULT_OVERRIDE_TTL = 60
+MIN_OVERRIDE_TTL = 10
+MAX_OVERRIDE_TTL = 300
+
+DEFAULT_OPTIMISTIC_HOLD = 45
+MIN_OPTIMISTIC_HOLD = 10
+MAX_OPTIMISTIC_HOLD = 120
+
+# The app creates 24 h derogations. A much longer one outlives the planning it
+# is meant to override, and the app offers no control for it.
+DEFAULT_DEROGATION_HOURS = 24
+MIN_DEROGATION_HOURS = 1
+MAX_DEROGATION_HOURS = 168
 
 ENKI_OIDC_URL = "https://keycloak-prod.iot.leroymerlin.fr/realms/enki/protocol/openid-connect/token"
 # Spelled out rather than derived from the token URL: both appear verbatim in the

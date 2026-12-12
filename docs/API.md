@@ -368,6 +368,21 @@ integration currently treats them the same. `state` carries the current
 capability value for `MANUAL`; a schedule response also carries the week, so the
 integration caches the read for five minutes instead of polling it every 30 s.
 
+That window, and the three other timings that change what the user sees, are
+options rather than constants:
+
+| Option | Default | Range | What it drives |
+|--------|---------|-------|----------------|
+| `policy_ttl` | 300 s | 30–900 | how stale `heating_policy` can be |
+| `override_ttl` | 60 s | 10–300 | how stale the derogation/datetime can be |
+| `optimistic_hold` | 45 s | 10–120 | how long a write outranks the cloud |
+| `derogation_hours` | 24 h | 1–168 | length of an override HA creates |
+
+The scan interval was already an option. Everything else — the energy and camera
+caches, the videophone and Meari signalling timings, the token skew, the HTTP
+timeout — stays internal on purpose: a wrong value there breaks something
+unrelated, and silently.
+
 `type` drives the `climate` entity's `hvac_mode`: `OFF` is `off`; `MANUAL`,
 `FROST_PROTECTION` and both schedules are `heat`. The raw value stays available
 as the `heating_policy` attribute. A missing or unreadable policy falls back to
