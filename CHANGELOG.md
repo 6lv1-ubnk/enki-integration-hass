@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.40.1](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.40.0...v1.40.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **climate:** stop remembering the range minimum as the manual setpoint ([69fcaf3](https://github.com/6lv1-ubnk/enki-integration-hass/commit/69fcaf38046b16a745522ff573c24a540fb48b20))
+
 ## [1.40.0](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.39.0...v1.40.0) (2026-12-12)
 
 
