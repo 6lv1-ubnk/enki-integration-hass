@@ -418,11 +418,14 @@ heating-controller routes. On a BE_ELHE_1 it is **not required**: policy changes
 both ways and a setpoint write under `MANUAL` applied with the parameter absent,
 read back at +5 s and +35 s.
 
-An active setpoint override does not block the write either. A write to
-`FROST_PROTECTION` leaves the override in place — and the target capability keeps
-reporting the override's value while the device holds 7 °C. A write to `MANUAL`
-**clears the override** and restores the last manual setpoint, not the override's
-value.
+An active setpoint override does not block the write either, and a bare
+`{"type": "MANUAL"}` leaves it in place: with an override at 15.5 °C, five reads
+over 30 s and the app all showed it still active afterwards. While an override is
+active, the target capability reports its value, not the policy's.
+
+Whether a policy *change* — `FROST_PROTECTION` to `MANUAL` — clears an active
+override is not settled: one run suggested it, but that run could not tell an
+absent override from a failed read.
 
 The cause of an early no-op that we had blamed on the parameter, then on the
 override, is still unidentified; both refuted. The app greys its "Type de
