@@ -418,14 +418,20 @@ heating-controller routes. On a BE_ELHE_1 it is **not required**: policy changes
 both ways and a setpoint write under `MANUAL` applied with the parameter absent,
 read back at +5 s and +35 s.
 
-An active setpoint override does not block the write either, and a bare
-`{"type": "MANUAL"}` leaves it in place: with an override at 15.5 °C, five reads
-over 30 s and the app all showed it still active afterwards. While an override is
-active, the target capability reports its value, not the policy's.
+An active setpoint override does not block a policy write. What the write does
+to the override depends on where it starts:
 
-Whether a policy *change* — `FROST_PROTECTION` to `MANUAL` — clears an active
-override is not settled: one run suggested it, but that run could not tell an
-absent override from a failed read.
+- `MANUAL` written while the policy is already `MANUAL` **leaves it in place**:
+  with an override at 15.5 °C, five reads over 30 s and the app all showed it
+  still active.
+- `MANUAL` written while the policy is `FROST_PROTECTION` **clears it**: the
+  override was gone at the first read (+6 s), the target returned to the last
+  manual setpoint (16.5 °C, not the override's 15.5), and the app dropped its
+  derogation banner and re-enabled the "Type de pilotage" button.
+
+While an override is active, the target capability reports its value, not the
+policy's. The value form (`{"type": "MANUAL", "capabilityId": …, "value": …}`)
+was not tested against an override.
 
 The cause of an early no-op that we had blamed on the parameter, then on the
 override, is still unidentified; both refuted. The app greys its "Type de
