@@ -13,6 +13,7 @@ from homeassistant.components.climate.const import (
     HVACMode,
 )
 from homeassistant.const import ATTR_TEMPERATURE
+from homeassistant.exceptions import HomeAssistantError
 
 
 def _device(**kwargs) -> EnkiDevice:
@@ -85,7 +86,11 @@ def test_hvac_mode_from_schedule_policy_is_heat(policy: str) -> None:
 
 
 def test_preset_modes_are_exposed_only_with_a_policy() -> None:
-    assert _entity({"heating_policy": "MANUAL"}).preset_modes == ["manual", "frost"]
+    assert _entity({"heating_policy": "MANUAL"}).preset_modes == [
+        "schedule",
+        "manual",
+        "frost",
+    ]
     assert _entity({}).preset_modes is None
 
 
@@ -102,11 +107,24 @@ def test_supported_features_gate_the_preset_mode() -> None:
         ("MANUAL", "manual"),
         ("FROST_PROTECTION", "frost"),
         ("OFF", None),
-        ("INDIVIDUAL_SCHEDULE", None),
+        ("INDIVIDUAL_SCHEDULE", "schedule"),
+        ("COLLECTIVE_SCHEDULE", "schedule"),
     ],
 )
 def test_preset_mode_maps_the_policy(policy: str, expected: str | None) -> None:
     assert _entity({"heating_policy": policy}).preset_mode == expected
+
+
+@pytest.mark.asyncio
+async def test_set_preset_schedule_is_refused_without_touching_the_cloud() -> None:
+    """The policy route answers 400 for a bare INDIVIDUAL_SCHEDULE (probed)."""
+    e = _entity({"heating_policy": "MANUAL"})
+
+    with pytest.raises(HomeAssistantError):
+        await e.async_set_preset_mode("schedule")
+
+    e.coordinator.api.async_set_thermostat_policy.assert_not_awaited()
+    e.coordinator.update_cached_value.assert_not_called()
 
 
 @pytest.mark.asyncio
