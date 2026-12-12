@@ -48,6 +48,44 @@ def test_hvac_mode_off_at_frost_setpoint() -> None:
     assert _entity({"thermostat_target_temperature": 20.0}).hvac_mode == HVACMode.HEAT
 
 
+def test_hvac_mode_from_policy_off() -> None:
+    assert (
+        _entity({"heating_policy": "OFF", "thermostat_target_temperature": 21.0}).hvac_mode
+        == HVACMode.OFF
+    )
+
+
+def test_hvac_mode_from_policy_frost_is_heat() -> None:
+    assert (
+        _entity(
+            {"heating_policy": "FROST_PROTECTION", "thermostat_target_temperature": 7.0}
+        ).hvac_mode
+        == HVACMode.HEAT
+    )
+
+
+def test_hvac_mode_from_policy_manual_at_minimum_is_heat() -> None:
+    assert (
+        _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 7.0}).hvac_mode
+        == HVACMode.HEAT
+    )
+
+
+@pytest.mark.parametrize("policy", ["INDIVIDUAL_SCHEDULE", "COLLECTIVE_SCHEDULE"])
+def test_hvac_mode_from_schedule_policy_is_heat(policy: str) -> None:
+    assert (
+        _entity({"heating_policy": policy, "thermostat_target_temperature": 7.0}).hvac_mode
+        == HVACMode.HEAT
+    )
+
+
+def test_extra_state_attributes_reports_the_raw_policy() -> None:
+    assert _entity({"heating_policy": "COLLECTIVE_SCHEDULE"}).extra_state_attributes == {
+        "heating_policy": "COLLECTIVE_SCHEDULE"
+    }
+    assert _entity({}).extra_state_attributes == {}
+
+
 def test_hvac_action_maps_running_state() -> None:
     assert _entity({"thermostat_running_state": "HEAT"}).hvac_action == HVACAction.HEATING
     assert _entity({"thermostat_running_state": "IDLE"}).hvac_action == HVACAction.IDLE
