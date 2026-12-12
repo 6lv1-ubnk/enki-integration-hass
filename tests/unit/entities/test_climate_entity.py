@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from enki.climate import EnkiThermostatClimate
@@ -128,21 +128,41 @@ async def test_set_preset_schedule_is_refused_without_touching_the_cloud() -> No
 
 
 @pytest.mark.asyncio
-async def test_set_preset_frost_writes_the_frost_policy() -> None:
-    e = _entity({"heating_policy": "MANUAL"})
+async def test_set_preset_frost_writes_the_frost_policy_and_pins_the_setpoint() -> None:
+    e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 19.0})
 
     await e.async_set_preset_mode("frost")
 
     e.coordinator.api.async_set_thermostat_policy.assert_awaited_once_with(
         "home-1", "node-1", "FROST_PROTECTION"
     )
-    e.coordinator.update_cached_value.assert_called_once_with(
-        "node-1", "heating_policy", "FROST_PROTECTION"
-    )
+    assert e.coordinator.update_cached_value.call_args_list == [
+        call("node-1", "heating_policy", "FROST_PROTECTION"),
+        call("node-1", "thermostat_target_temperature", 7.0),
+    ]
+    e.coordinator.async_request_refresh.assert_called_once()
 
 
 @pytest.mark.asyncio
-async def test_set_preset_manual_writes_the_manual_policy() -> None:
+async def test_set_preset_manual_restores_the_setpoint_frost_took_away() -> None:
+    """The cloud restores the last manual setpoint; nothing exposes it meanwhile."""
+    e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 19.0})
+    await e.async_set_preset_mode("frost")
+
+    e._device.last_reported_value["heating_policy"] = "FROST_PROTECTION"
+    e._device.last_reported_value["thermostat_target_temperature"] = 7.0
+    e.coordinator.update_cached_value.reset_mock()
+
+    await e.async_set_preset_mode("manual")
+
+    assert e.coordinator.update_cached_value.call_args_list == [
+        call("node-1", "heating_policy", "MANUAL"),
+        call("node-1", "thermostat_target_temperature", 19.0),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_set_preset_manual_without_a_remembered_setpoint_only_writes_the_policy() -> None:
     e = _entity({"heating_policy": "FROST_PROTECTION"})
 
     await e.async_set_preset_mode("manual")

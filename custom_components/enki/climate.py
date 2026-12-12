@@ -80,6 +80,10 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
         self._attr_max_temp = maximum
         self._attr_target_temperature_step = step
         self._off_temperature = minimum
+        # Last setpoint seen under MANUAL. The cloud restores it on the way back
+        # from frost, and no route exposes it, so keep our own copy to predict
+        # the setpoint the policy change is about to restore.
+        self._last_manual_target: float | None = None
 
     @property
     def native_current_temperature(self) -> float | None:
@@ -170,6 +174,9 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                     "heating_policy",
                     POLICY_OFF,
                 )
+                # The policy write settles the override too; re-read now rather
+                # than after the poll.
+                self.coordinator.async_request_refresh()
                 return
             await self.async_set_temperature(**{ATTR_TEMPERATURE: self._off_temperature})
             return
@@ -189,6 +196,7 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                 "heating_policy",
                 POLICY_MANUAL,
             )
+            self.coordinator.async_request_refresh()
             return
         target = self.native_target_temperature
         if target is not None and target > self._off_temperature:
@@ -231,16 +239,31 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
         else:
             return
 
-        # Patch the cache first so the card flips on the click rather than after
-        # the cloud round trip, which lasts seconds. The block puts the previous
-        # policy back when the write raises or comes back unapplied, so a 400
-        # never leaves a preset the radiator does not hold.
+        # Remember the setpoint a policy change is about to take away: the cloud
+        # restores it when MANUAL comes back, and nothing exposes it meanwhile.
+        if self._device.reported.heating_policy == POLICY_MANUAL:
+            target = self.native_target_temperature
+            if target is not None:
+                self._last_manual_target = float(target)
+
+        # Patch policy *and* setpoint before awaiting: the cloud moves both on a
+        # policy change, and patching only the policy left the card advertising
+        # "Hors-gel 16,5 °C" until the next poll. Frost pins the setpoint to the
+        # range minimum, manual brings back the setpoint remembered above. The
+        # block undoes both when the write raises or comes back unapplied.
+        predicted = self._off_temperature if preset_mode == "frost" else self._last_manual_target
         with self.coordinator.optimistic(self.node_id):
             self.coordinator.update_cached_value(
                 self.node_id,
                 "heating_policy",
                 policy_type,
             )
+            if predicted is not None and predicted != self.native_target_temperature:
+                self.coordinator.update_cached_value(
+                    self.node_id,
+                    "thermostat_target_temperature",
+                    float(predicted),
+                )
             applied = await self.coordinator.api.async_set_thermostat_policy(
                 self._device.home_id,
                 self._device.node_id,
@@ -248,6 +271,11 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
             )
             if not applied:
                 raise HomeAssistantError(f"The Enki cloud did not apply the {preset_mode} preset")
+
+        # Reconcile straight away instead of waiting out the 30 s poll: the
+        # policy write also settles the override (MANUAL clears it), which the
+        # override read caches for a minute.
+        self.coordinator.async_request_refresh()
 
 
 class EnkiAirConditionerClimate(EnkiEntity, ClimateEntity):
