@@ -418,31 +418,38 @@ heating-controller routes. On a BE_ELHE_1 it is **not required**: policy changes
 both ways and a setpoint write under `MANUAL` applied with the parameter absent,
 read back at +5 s and +35 s.
 
-An active setpoint override does not block a policy write. What the write does
-to the override depends on where it starts:
+An active setpoint override does not block a policy write, and what happens to it
+follows the **target** policy, not the starting one:
 
-- `MANUAL` written while the policy is already `MANUAL` **leaves it in place**:
-  with an override at 15.5 °C, five reads over 30 s and the app all showed it
-  still active.
-- `MANUAL` written while the policy is `FROST_PROTECTION` **clears it**: the
-  override was gone at the first read (+6 s), the target returned to the last
-  manual setpoint (16.5 °C, not the override's 15.5), and the app dropped its
-  derogation banner and re-enabled the "Type de pilotage" button.
+| Write | Override | Measured from |
+|---|---|---|
+| to `MANUAL` | **cleared** | `FROST_PROTECTION`, `INDIVIDUAL_SCHEDULE` |
+| to `FROST_PROTECTION` | kept | `MANUAL`, `INDIVIDUAL_SCHEDULE` |
+| to `OFF` | kept | `INDIVIDUAL_SCHEDULE` |
+| `MANUAL` onto `MANUAL` | kept | `MANUAL` |
 
-The same run repeated from `INDIVIDUAL_SCHEDULE` — planning at 17 °C, override at
-16 °C — behaved identically: `FROST_PROTECTION` applied and kept the override,
-`MANUAL` cleared it. The restored target was 16.5 °C, neither the planning's 17
-nor the override's 16, so the **last manual setpoint is remembered across a
-schedule and an override** rather than recomputed from either.
+The last row is not an exception: no policy change, no clearing. A clearing run
+was gone at the first read (+6 s), and the app dropped its derogation banner and
+re-enabled its "Type de pilotage" button.
+
+The target restored by a change to `MANUAL` is the **last manual setpoint**, not
+the override's value and not the planning's — 16.5 °C in runs where the planning
+read 17 °C and the override 16 °C. It is remembered across a schedule and an
+override rather than recomputed from either.
 
 While an override is active, the target capability reports its value, not the
-policy's. The value form (`{"type": "MANUAL", "capabilityId": …, "value": …}`)
-was not tested against an override.
+policy's. The app also greys its own "Type de pilotage" button in that state, so
+a plan change in the app means cancelling the derogation first; the API accepts
+the same writes, which is why this module can clear an override the app will not
+let a user out of. Whether an override would survive a plan change *made by the
+app* is therefore not measurable — the app does not offer that transition.
+
+The value form (`{"type": "MANUAL", "capabilityId": …, "value": …}`) was not
+tested against an override.
 
 The cause of an early no-op that we had blamed on the parameter, then on the
 override, is still unidentified; both refuted, and not reproduced from a
-planning either. The app greys its "Type de pilotage" button while an override
-is active, which is where the second guess came from.
+planning either.
 
 A 2xx on this route does not prove the application: read `policies/current` back.
 
