@@ -436,7 +436,15 @@
         }
       },
       "thermostat": {
-        "name": "Thermostat"
+        "name": "Thermostat",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "manual": "Manuel",
+              "frost": "Hors-gel"
+            }
+          }
+        }
       }
     },
     "update": {
