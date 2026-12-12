@@ -414,16 +414,22 @@ told the setpoint was not applied.
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
 `POST policies` is sent with the `homeId` query parameter, like the other
-heating-controller routes, but that parameter is not what makes the write apply.
-Six writes — `MANUAL` to `FROST_PROTECTION`, back to `MANUAL`, and a setpoint
-under `MANUAL` — applied with `?homeId` absent, read back at +5 s and +35 s. An
-earlier write that changed nothing, and which we had blamed on the missing
-parameter, was sent while a **setpoint override was active**; the app greys its
-"Type de pilotage" button in that same state. Whether an active override is what
-blocks a policy write is the open question, not measured yet.
+heating-controller routes. On a BE_ELHE_1 it is **not required**: policy changes
+both ways and a setpoint write under `MANUAL` applied with the parameter absent,
+read back at +5 s and +35 s.
 
-What does not depend on any of this: a 2xx on this route is not proof of
-application, so read `policies/current` back.
+An active setpoint override does not block the write either. A write to
+`FROST_PROTECTION` leaves the override in place — and the target capability keeps
+reporting the override's value while the device holds 7 °C. A write to `MANUAL`
+**clears the override** and restores the last manual setpoint, not the override's
+value.
+
+The cause of an early no-op that we had blamed on the parameter, then on the
+override, is still unidentified; both refuted. The app greys its "Type de
+pilotage" button while an override is active, which is where the second guess
+came from.
+
+A 2xx on this route does not prove the application: read `policies/current` back.
 
 Once `policies/current` has answered, the thermostat exposes three presets:
 
