@@ -413,11 +413,18 @@ told the setpoint was not applied.
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint).
 
-`POST policies` needs the `homeId` query parameter. Without it the cloud answers
-2xx but does not apply the policy: on a radiator in `INDIVIDUAL_SCHEDULE`, a bare
-`{"type": "FROST_PROTECTION"}` left the policy untouched. With `?homeId=…` the
-policy changes, as read back from `policies/current`. A 2xx on this route is not
-proof of application.
+`POST policies` takes the `homeId` query parameter. On the only setup measured so
+far — one account, one home, one Bestherm Lucca 2 (`BE_ELHE_1`) — leaving it out
+meant the cloud answered 2xx and changed nothing: a bare
+`{"type": "FROST_PROTECTION"}` on a radiator in `INDIVIDUAL_SCHEDULE` left
+`policies/current` untouched, and the same body with `?homeId=…` changed the
+policy on the next read. The `homeId` header was sent either way, so it is not
+what made the write apply.
+
+Whether the parameter is mandatory, or only disambiguates an account with several
+homes, is not known: with a single home it may be redundant. Sending it costs
+nothing. What does not depend on that answer: a 2xx on this route is not proof of
+application, so read `policies/current` back.
 
 Once `policies/current` has answered, the thermostat exposes three presets:
 
