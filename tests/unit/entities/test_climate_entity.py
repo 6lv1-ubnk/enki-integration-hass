@@ -206,6 +206,26 @@ async def test_set_temperature_ignored_without_value() -> None:
 
 
 @pytest.mark.asyncio
+async def test_set_temperature_refreshes_so_the_policy_catches_up() -> None:
+    """The write reads the policy; the display must not wait for the next poll."""
+    e = _entity({"heating_policy": "INDIVIDUAL_SCHEDULE", "thermostat_target_temperature": 19.0})
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 18.0})
+
+    e.coordinator.async_request_refresh.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_set_temperature_does_not_refresh_when_the_write_fails() -> None:
+    e = _entity({"heating_policy": "MANUAL"})
+    e.coordinator.api.async_set_thermostat_target_temperature.return_value = False
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 18.0})
+
+    e.coordinator.async_request_refresh.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_set_hvac_off_uses_off_policy() -> None:
     e = _entity({"heating_policy": "MANUAL", "thermostat_target_temperature": 21.0})
 

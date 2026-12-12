@@ -221,6 +221,14 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                     "thermostat_target_temperature",
                     float(temperature),
                 )
+        if applied:
+            # The write reads the policy to pick its route (policy or
+            # derogation) and may have just created an override, so the entity
+            # already knows more than its cached state does: pull the display
+            # forward instead of waiting out the 30 s poll. Without this, a
+            # setpoint sent while the app had moved to a schedule showed the
+            # stale policy for the rest of the cycle.
+            self.coordinator.async_request_refresh()
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         if preset_mode == "schedule":
