@@ -1373,6 +1373,10 @@ class EnkiAPI:
             )
             return False
         self._remember_heating_policy(node_id, policy_type)
+        # A policy change may drop the active override (MANUAL does) and the
+        # response says nothing either way, so let the next read see the truth
+        # instead of serving a minute-old copy.
+        self._thermostat_override_cache.pop(node_id, None)
         return True
 
     async def async_set_thermostat_target_temperature(
