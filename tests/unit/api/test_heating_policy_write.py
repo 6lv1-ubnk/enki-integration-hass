@@ -56,9 +56,14 @@ async def test_schedule_policy_uses_the_command_override(policy_type: str) -> No
 
     assert applied is True
     http.post_policy.assert_not_awaited()
-    http.create_thermostat_setpoint_override.assert_awaited_once_with(
-        "home-1", "node-1", 19.5, end_time=None
-    )
+    call = http.create_thermostat_setpoint_override.await_args
+    assert call.args == ("home-1", "node-1", 19.5)
+    end_time = call.kwargs["end_time"]
+    assert isinstance(end_time, str) and end_time.endswith("Z")
+    assert api._thermostat_override_cache["node-1"][1] == {
+        "value": 19.5,
+        "endTime": end_time,
+    }
 
 
 @pytest.mark.asyncio
@@ -88,7 +93,10 @@ async def test_schedule_ignores_a_past_override_end_time() -> None:
 
     await api.async_set_thermostat_target_temperature("home-1", "node-1", 20.0)
 
-    assert http.create_thermostat_setpoint_override.await_args.kwargs["end_time"] is None
+    end_time = http.create_thermostat_setpoint_override.await_args.kwargs["end_time"]
+    assert isinstance(end_time, str)
+    assert end_time != "2020-01-01T00:00:00Z"
+    assert api._thermostat_override_cache["node-1"][1]["endTime"] == end_time
 
 
 @pytest.mark.asyncio
