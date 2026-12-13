@@ -213,6 +213,16 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
         # card must not keep advertising the protective policy next to the new
         # value: patch the policy the write is about to install.
         policy_before = self._device.reported.heating_policy
+        if (
+            policy_before in {POLICY_FROST, POLICY_OFF}
+            and float(temperature) <= self._off_temperature
+        ):
+            # The range minimum is the frost pin, not a request to heat. VTherm
+            # resends its target 2 s after switching a radiator to heat, and that
+            # resend landed on the FROST_PROTECTION the bridge had just written,
+            # dropping it back to MANUAL (seen on a BE_ELHE_1, 2026-12-13). A
+            # setpoint at the pin leaves the protective policy alone.
+            return
         with self.coordinator.optimistic(self.node_id):
             applied = await self.coordinator.api.async_set_thermostat_target_temperature(
                 self._device.home_id,

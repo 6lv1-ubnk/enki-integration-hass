@@ -424,6 +424,11 @@ Running state, offset and child lock are **not** in it and stay on the thermosta
 service. The integration reads it once per home per poll and falls back to the
 per-capability reads when it fails.
 
+A setpoint equal to the range minimum does **not** leave `FROST_PROTECTION` or
+`OFF`: that value is the frost pin itself, and VTherm resends it two seconds
+after switching a radiator to heat, which used to drop the policy the frost
+bridge had just written.
+
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint, and clears
 any active derogation — measured: the override is gone at +6 s). `off` leaves a
