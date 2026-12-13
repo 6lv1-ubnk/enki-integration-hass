@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.40.2](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.40.1...v1.40.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **api:** read the heating overview once per home ([8fe1080](https://github.com/6lv1-ubnk/enki-integration-hass/commit/8fe10800ef80576ddf9d285cf993903493a1c2b5))
+
 ## [1.40.1](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.40.0...v1.40.1) (2026-12-12)
 
 
