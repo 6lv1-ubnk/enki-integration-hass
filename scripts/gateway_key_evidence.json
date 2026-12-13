@@ -233,6 +233,19 @@
       ],
       "key": "IofVn8vtD1xGGLPvbW9hn1oHfbcWW5Ks"
     },
+    "ENKI_MOBILE_HEATING_BFF_API_KEY": {
+      "slug": "api-enki-mobile-heating-bff-prod",
+      "interface": "ghd",
+      "routes": [
+        "heating/homes/{homeId}/modes",
+        "heating/homes/{homeId}/modes/{modeId}/preview",
+        "heating/homes/{homeId}/overview",
+        "heating/homes/{homeId}/preview",
+        "heating/homes/{homeId}/schedules",
+        "heating/homes/{homeId}/schedules/{scheduleId}/preview"
+      ],
+      "key": "rGTjcnIxD0TpK8TIEoWypkUx9qgSjwyz"
+    },
     "ENKI_NODE_API_KEY": {
       "slug": "api-enki-node-agg-prod",
       "interface": "xqh",
