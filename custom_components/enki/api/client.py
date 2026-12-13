@@ -56,6 +56,7 @@ from .auth import EnkiAuthSession
 from .capability_routing import CAPABILITY_READS, CapabilityRead
 from .device_metadata import refresh_device_metadata
 from .gateway_keys import fetch_mobile_config
+from .gateway_registry import WIRED_PATH_PREFIXES
 from .meari_signaling import MeariSignalingError, MeariSignalingSession
 from .transport import OK_WITH_BODY, EnkiHttpClient
 from .videophone_signaling import VideophoneLiveSession
@@ -104,6 +105,14 @@ def _referentiel_model(node_info: dict[str, Any], device_info: dict[str, Any]) -
     return None
 
 
+# Capabilities that only change on a manual configuration action: read once,
+# then served from cache so the 30 s poll does not ask for them every cycle.
+_SLOW_CAPABILITIES = frozenset({"check_offset_temperature", "check_child_lock", "check_childlock"})
+_SLOW_CAPABILITY_TTL_SECONDS = 300.0
+# `GET nodes/{id}` carries manufacturer, model and firmware: stable for hours.
+_NODE_INFO_TTL_SECONDS = 3600.0
+_STATE_KEY_BY_CAPABILITY = {read.capability: read.state_key for read in CAPABILITY_READS}
+
 class EnkiAPI:
     """Async facade over Enki REST micro-services.
 
@@ -140,6 +149,12 @@ class EnkiAPI:
         self._scenarios: tuple[EnkiScenario, ...] = ()
         # home_id -> securityId, from the dashboard SECURITY tile (not a node).
         self._security_ids: dict[str, str] = {}
+        # node_id -> overview entry (policy + capability values) for this poll.
+        self._pending_overview: dict[str, dict[str, Any]] = {}
+        # node_id -> (monotonic time, GET nodes/{id} payload).
+        self._node_info_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        # (node_id, capability) -> (monotonic time, state key, value).
+        self._slow_capability_cache: dict[str, tuple[float, str, Any]] = {}
         self._pending_security_ids: dict[str, str] = {}
         self._security: tuple[EnkiSecuritySystem, ...] = ()
         # node_id -> (monotonic time, parsed settings) for meari cameras.
@@ -217,6 +232,7 @@ class EnkiAPI:
         self._pending_read_reports = {}
         self._pending_poll_state = {}
         self._pending_security_ids = {}
+        self._pending_overview = {}
 
         devices: list[EnkiDevice] = []
         records: list[EnkiDiscoveryRecord] = []
@@ -364,12 +380,58 @@ class EnkiAPI:
         http = await self._get_http()
         await http.set_security_mode(home_id, security_id, mode)
 
+    async def _async_heating_overview(
+        self,
+        http: EnkiHttpClient,
+        home_id: str,
+    ) -> dict[str, dict[str, Any]]:
+        """Every radiator's policy and latest values, in one call.
+
+        `heating/homes/{homeId}/overview` answers state, current mode and one
+        entry per node carrying `policy` and a `states` list. It replaces the
+        per-node target, current temperature and window reads, and the policy
+        read as well. Failures are silent: the per-capability path stays the
+        fallback.
+        """
+        prefix = WIRED_PATH_PREFIXES["mobile_heating_bff"]
+        try:
+            payload = await http.get_json(
+                "mobile_heating_bff",
+                f"{prefix}/heating/homes/{home_id}/overview",
+                home_id=home_id,
+                not_found_ok=True,
+            )
+        except (EnkiConnectionError, aiohttp.ClientError, TimeoutError) as err:
+            LOGGER.debug("Heating overview unreadable for home %s: %s", home_id, err)
+            return {}
+
+        if not isinstance(payload, dict):
+            return {}
+        entries: dict[str, dict[str, Any]] = {}
+        for node in payload.get("nodes") or []:
+            if not isinstance(node, dict):
+                continue
+            node_id = node.get("id")
+            if not isinstance(node_id, str):
+                continue
+            values: dict[str, Any] = {}
+            for state in node.get("states") or []:
+                if not isinstance(state, dict):
+                    continue
+                capability = state.get("capabilityId")
+                value = state.get("value")
+                if isinstance(capability, str) and value is not None:
+                    values[capability] = value
+            entries[node_id] = {"policy": node.get("policy"), "capabilities": values}
+        return entries
+
     async def _discover_home(
         self,
         http: EnkiHttpClient,
         home_id: str,
     ) -> tuple[list[EnkiDevice], list[EnkiDiscoveryRecord]]:
         dashboard = await http.get_dashboard(home_id)
+        self._pending_overview.update(await self._async_heating_overview(http, home_id))
         items = [
             item for section in dashboard.get("sections", []) for item in section.get("items", [])
         ]
@@ -402,6 +464,22 @@ class EnkiAPI:
                 devices.append(device)
         return devices, records
 
+    async def _cached_node_info(
+        self,
+        http: EnkiHttpClient,
+        home_id: str,
+        node_id: str,
+    ) -> dict[str, Any]:
+        """`GET nodes/{id}` behind an hour-long cache."""
+        now = time.monotonic()
+        cached = self._node_info_cache.get(node_id)
+        if cached is not None and now - cached[0] < _NODE_INFO_TTL_SECONDS:
+            return cached[1]
+        payload = await http.get_node(home_id, node_id)
+        if isinstance(payload, dict) and payload:
+            self._node_info_cache[node_id] = (now, payload)
+        return payload
+
     async def _get_referentiel_device(
         self,
         http: EnkiHttpClient,
@@ -431,7 +509,7 @@ class EnkiAPI:
             if isinstance(endpoint, dict) and endpoint.get("id") is not None
         ]
 
-        node_info = await http.get_node(home_id, node_id)
+        node_info = await self._cached_node_info(http, home_id, node_id)
         device_info = await self._get_referentiel_device(http, device_id)
         device_type = device_info.get("type") or bff_type
         possible_values = device_info.get("possibleValues", {})
@@ -500,7 +578,12 @@ class EnkiAPI:
 
         last_reported: dict[str, Any] = {}
         if item.get("isEnabled", True):
-            last_reported = await self._refresh_device_state(http, skeleton, node_info)
+            last_reported = await self._refresh_device_state(
+                http,
+                skeleton,
+                node_info,
+                overview=self._pending_overview.get(node_id),
+            )
             try:
                 await refresh_device_metadata(
                     http,
@@ -561,6 +644,8 @@ class EnkiAPI:
         http: EnkiHttpClient,
         device: EnkiDevice,
         node_info: dict[str, Any],
+        *,
+        overview: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Load live state based on referentiel capabilities (not only device type)."""
         profile = device.profile
@@ -672,13 +757,28 @@ class EnkiAPI:
         if profile.is_inverter and device.power_production is not None:
             state.setdefault("power_production", device.power_production)
 
-        await self._append_capability_states(http, home_id, node_id, profile, state)
+        # The home overview already carries these values for every radiator; do
+        # not ask for them one capability at a time.
+        covered: set[str] = set()
+        for capability, value in ((overview or {}).get("capabilities") or {}).items():
+            state_key = _STATE_KEY_BY_CAPABILITY.get(capability)
+            if state_key is not None:
+                state[state_key] = value
+                covered.add(capability)
+
+        await self._append_capability_states(http, home_id, node_id, profile, state, covered)
 
         if profile.supports_thermostat:
-            policy = await self.async_get_heating_policy(home_id, node_id)
-            policy_type = policy.get("type")
-            if isinstance(policy_type, str):
-                state["heating_policy"] = policy_type
+            overview_policy = (overview or {}).get("policy")
+            if isinstance(overview_policy, str):
+                # One overview read keeps every radiator's policy fresh at the
+                # poll interval instead of the policy cache's five minutes.
+                state["heating_policy"] = overview_policy
+            else:
+                policy = await self.async_get_heating_policy(home_id, node_id)
+                policy_type = policy.get("type")
+                if isinstance(policy_type, str):
+                    state["heating_policy"] = policy_type
 
             override = await self.async_get_thermostat_override(home_id, node_id)
             value = override.get("value")
@@ -697,11 +797,19 @@ class EnkiAPI:
         node_id: str,
         profile: EnkiCapabilityProfile,
         state: dict[str, Any],
+        covered: set[str] | None = None,
     ) -> None:
         """Best-effort parallel reads for sensor / heating micro-services."""
         caps = profile.capabilities
 
         async def read_one(read: CapabilityRead) -> tuple[str, Any] | None:
+            if covered and read.capability in covered:
+                return None
+            if read.capability in _SLOW_CAPABILITIES:
+                cached = self._slow_capability_cache.get(f"{node_id}:{read.capability}")
+                now = time.monotonic()
+                if cached is not None and now - cached[0] < _SLOW_CAPABILITY_TTL_SECONDS:
+                    return cached[1], cached[2]
             if read.capability not in caps and not (
                 read.also_when is not None and read.also_when(profile)
             ):
@@ -734,7 +842,19 @@ class EnkiAPI:
                 if read.state_key in {"power_production", "energy_production"}:
                     parsed = parse_production_value(value)
                     if parsed is not None:
+                        if read.capability in _SLOW_CAPABILITIES:
+                            self._slow_capability_cache[f"{node_id}:{read.capability}"] = (
+                                time.monotonic(),
+                                read.state_key,
+                                parsed,
+                            )
                         return read.state_key, parsed
+                if read.capability in _SLOW_CAPABILITIES:
+                    self._slow_capability_cache[f"{node_id}:{read.capability}"] = (
+                        time.monotonic(),
+                        read.state_key,
+                        value,
+                    )
                 return read.state_key, value
             return None
 

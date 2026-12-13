@@ -410,6 +410,20 @@ to the command override. On `FROST_PROTECTION` or `OFF`, it logs a warning and
 does not create a ghost override: the device will not heat, and the caller is
 told the setpoint was not applied.
 
+### Home heating overview (`api-enki-mobile-heating-bff-prod`)
+
+`GET heating/homes/{homeId}/overview` — gateway key `ENKI_MOBILE_HEATING_BFF_API_KEY`
+in `gateway_keys_data.py`, `homeId` in both the header and the path. It answers
+the whole house in one call: `state`, then one entry per node with `id`, `label`,
+`deviceId`, `policy` and a `states` list of `{capabilityId, value}`.
+
+Measured on the installed app (2.29.2), 6 radiators: 3 KB carrying
+`check_thermostat_target_temperature`, `check_current_temperature`,
+`check_window_open_detection`, `check_window_open_detection_mode` and `policy`.
+Running state, offset and child lock are **not** in it and stay on the thermostat
+service. The integration reads it once per home per poll and falls back to the
+per-capability reads when it fails.
+
 `hvac_mode` writes use bare policies: `off` sends `{"type": "OFF"}`, `heat`
 sends `{"type": "MANUAL"}` (which restores the last manual setpoint, and clears
 any active derogation — measured: the override is gone at +6 s). `off` leaves a

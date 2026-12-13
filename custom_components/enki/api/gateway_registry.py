@@ -350,10 +350,10 @@ ENKI_MICRO_SERVICES: tuple[EnkiMicroService, ...] = (
     EnkiMicroService(
         "api-enki-mobile-heating-bff-prod",
         "ENKI_MOBILE_HEATING_BFF_API_KEY",
-        "",
-        "/api-enki-mobile-heating-bff-prod/v1/mobile-heating-bff",
-        wired=False,
-        notes="",
+        "mobile_heating_bff",
+        "/api-enki-mobile-heating-bff-prod/v1",
+        wired=True,
+        notes="heating/homes/{homeId}/overview returns every radiator's states in one call",
     ),
     EnkiMicroService(
         "api-enki-mobile-pairing-workflow-prod",
