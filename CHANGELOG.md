@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.40.3](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.40.2...v1.40.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* **climate:** keep the protective policy when the setpoint is the frost pin ([3c331da](https://github.com/6lv1-ubnk/enki-integration-hass/commit/3c331dab7528a4fc3fd1725e98c5c3cf228e0d6f))
+
 ## [1.40.2](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.40.1...v1.40.2) (2026-12-13)
 
 
