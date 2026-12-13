@@ -220,6 +220,34 @@ async def test_set_temperature_posts_and_caches() -> None:
 
 
 @pytest.mark.asyncio
+async def test_set_temperature_at_the_frost_pin_keeps_the_protective_policy() -> None:
+    """VTherm resends its target 2 s after hvac_mode heat.
+
+    On a radiator the bridge had just switched to FROST_PROTECTION, that resend
+    carried the range minimum (7 °C) and dropped the policy back to MANUAL.
+    Writing the frost pin is not a request to heat.
+    """
+    e = _entity({"heating_policy": "FROST_PROTECTION", "thermostat_target_temperature": 7.0})
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 7.0})
+
+    e.coordinator.api.async_set_thermostat_target_temperature.assert_not_awaited()
+    e.coordinator.update_cached_value.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_set_temperature_above_the_frost_pin_leaves_the_policy() -> None:
+    e = _entity({"heating_policy": "FROST_PROTECTION", "thermostat_target_temperature": 7.0})
+
+    await e.async_set_temperature(**{ATTR_TEMPERATURE: 16.5})
+
+    e.coordinator.api.async_set_thermostat_target_temperature.assert_awaited_once_with(
+        "home-1", "node-1", 16.5
+    )
+    e.coordinator.update_cached_value.assert_any_call("node-1", "heating_policy", "MANUAL")
+
+
+@pytest.mark.asyncio
 async def test_set_temperature_ignored_without_value() -> None:
     e = _entity({})
     await e.async_set_temperature()
