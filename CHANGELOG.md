@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.1](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.41.0...v1.41.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **api:** keep the protective policy at the frost pin even before the policy is read ([3335524](https://github.com/6lv1-ubnk/enki-integration-hass/commit/3335524864a02a3e1efbd9053fed516f6c7e7d27))
+
 ## [1.41.0](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.40.3...v1.41.0) (2026-12-14)
 
 
