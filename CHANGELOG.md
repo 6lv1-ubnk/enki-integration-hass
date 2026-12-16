@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.2](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.41.1...v1.41.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **climate:** do not leave FROST_PROTECTION when heat is re-asserted at the frost pin ([7d3630f](https://github.com/6lv1-ubnk/enki-integration-hass/commit/7d3630fba8c25fe48bac8e481d089f57cce89cbb))
+
 ## [1.41.1](https://github.com/6lv1-ubnk/enki-integration-hass/compare/v1.41.0...v1.41.1) (2026-12-16)
 
 
