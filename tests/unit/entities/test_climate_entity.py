@@ -323,6 +323,28 @@ async def test_set_hvac_off_falls_back_to_frost_when_policy_unsupported() -> Non
 
 
 @pytest.mark.asyncio
+async def test_set_hvac_heat_at_the_frost_pin_keeps_the_protective_policy() -> None:
+    """VTherm re-asserts HEAT at start-up while it stays in its frost preset."""
+    e = _entity({"heating_policy": "FROST_PROTECTION", "thermostat_target_temperature": 7.0})
+
+    await e.async_set_hvac_mode(HVACMode.HEAT)
+
+    e.coordinator.api.async_set_thermostat_policy.assert_not_awaited()
+    e.coordinator.update_cached_value.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_set_hvac_heat_from_off_still_writes_manual_policy() -> None:
+    e = _entity({"heating_policy": "OFF", "thermostat_target_temperature": 7.0})
+
+    await e.async_set_hvac_mode(HVACMode.HEAT)
+
+    e.coordinator.api.async_set_thermostat_policy.assert_awaited_once_with(
+        "home-1", "node-1", "MANUAL"
+    )
+
+
+@pytest.mark.asyncio
 async def test_set_hvac_heat_uses_manual_policy() -> None:
     e = _entity({"heating_policy": "OFF", "thermostat_target_temperature": 7.0})
 

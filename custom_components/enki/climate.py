@@ -182,6 +182,13 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
             return
         if hvac_mode != HVACMode.HEAT:
             return
+        if self._device.reported.heating_policy == POLICY_FROST:
+            target = self.native_target_temperature
+            if target is not None and target <= self._off_temperature:
+                # VTherm re-asserts hvac_mode HEAT at start-up while keeping its
+                # frost preset (the target is the range minimum): writing MANUAL
+                # here dropped the FROST_PROTECTION the bridge had written.
+                return
         if self._device.reported.heating_policy == POLICY_MANUAL:
             target = self.native_target_temperature
             if target is not None and target > self._off_temperature:
