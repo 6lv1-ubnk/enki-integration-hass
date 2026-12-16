@@ -212,7 +212,7 @@ async def test_set_temperature_posts_and_caches() -> None:
     e = _entity({})
     await e.async_set_temperature(**{ATTR_TEMPERATURE: 19.5})
     e.coordinator.api.async_set_thermostat_target_temperature.assert_awaited_once_with(
-        "home-1", "node-1", 19.5
+        "home-1", "node-1", 19.5, floor=7.0
     )
     e.coordinator.update_cached_value.assert_called_once_with(
         "node-1", "thermostat_target_temperature", 19.5
@@ -242,7 +242,7 @@ async def test_set_temperature_above_the_frost_pin_leaves_the_policy() -> None:
     await e.async_set_temperature(**{ATTR_TEMPERATURE: 16.5})
 
     e.coordinator.api.async_set_thermostat_target_temperature.assert_awaited_once_with(
-        "home-1", "node-1", 16.5
+        "home-1", "node-1", 16.5, floor=7.0
     )
     e.coordinator.update_cached_value.assert_any_call("node-1", "heating_policy", "MANUAL")
 

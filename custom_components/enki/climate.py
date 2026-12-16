@@ -228,6 +228,7 @@ class EnkiThermostatClimate(EnkiEntity, ClimateEntity):
                 self._device.home_id,
                 self._device.node_id,
                 float(temperature),
+                floor=float(self._off_temperature),
             )
             if applied:
                 self.coordinator.update_cached_value(
