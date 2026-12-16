@@ -49,6 +49,33 @@ async def test_protective_or_manual_policy_writes_a_manual_setpoint(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("policy_type", ["FROST_PROTECTION", "OFF"])
+async def test_setpoint_at_the_floor_keeps_the_protective_policy(policy_type: str) -> None:
+    """The guard also lives here: at start-up the entity does not know the policy."""
+    api, http = _api(policy_type)
+
+    applied = await api.async_set_thermostat_target_temperature(
+        "home-1", "node-1", 7.0, floor=7.0
+    )
+
+    assert applied is False
+    http.post_policy.assert_not_awaited()
+    http.create_thermostat_setpoint_override.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_setpoint_above_the_floor_leaves_the_protective_policy() -> None:
+    api, http = _api("FROST_PROTECTION")
+
+    applied = await api.async_set_thermostat_target_temperature(
+        "home-1", "node-1", 16.5, floor=7.0
+    )
+
+    assert applied is True
+    http.post_policy.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("policy_type", ["INDIVIDUAL_SCHEDULE", "COLLECTIVE_SCHEDULE"])
 async def test_schedule_policy_uses_the_command_override(policy_type: str) -> None:
     api, http = _api(policy_type)
