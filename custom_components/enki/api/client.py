@@ -1518,17 +1518,36 @@ class EnkiAPI:
         home_id: str,
         node_id: str,
         temperature: float,
+        *,
+        floor: float | None = None,
     ) -> bool:
         """Set radiator / thermostat target temperature (°C).
 
         The policy route writes a permanent setpoint for MANUAL, and leaves
         FROST_PROTECTION or OFF. Schedules keep the command-override route: a
         DEROGATION is bounded and the device returns to its program. Returns
-        False only when a protective policy could not be left.
+        False when a protective policy is kept or could not be left.
+
+        ``floor`` is the range minimum: a target at or below it is the frost
+        pin, not a request to heat. VTherm resends its target two seconds after
+        switching a radiator to heat, and at start-up the entity does not know
+        the policy yet; the live read here keeps the guard effective there.
         """
         http = await self._get_http()
         policy = await self.async_get_heating_policy(home_id, node_id, force=True)
         policy_type = policy.get("type")
+
+        if (
+            policy_type in {POLICY_FROST, POLICY_OFF}
+            and floor is not None
+            and temperature <= floor
+        ):
+            LOGGER.debug(
+                "Setpoint %.1f °C is the range minimum under %s, keeping the policy",
+                temperature,
+                policy_type,
+            )
+            return False
 
         if policy_type in {POLICY_MANUAL, POLICY_FROST, POLICY_OFF}:
             try:
